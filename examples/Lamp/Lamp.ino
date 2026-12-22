@@ -24,8 +24,12 @@ void setup() {
   Serial.begin(115200);
   pinMode(LED_BUILTIN, OUTPUT);
 
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  while (WiFi.status() != WL_CONNECTED) delay(100);
+  // The first try sometimes fails: start over when it takes more than 10 seconds.
+  while (WiFi.status() != WL_CONNECTED) {
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    for (int i = 0; i < 100 && WiFi.status() != WL_CONNECTED; i++) delay(100);
+  }
 
   // The state asked for on the screen. Do it, then report what it became.
   device.onDesired([](JsonObjectConst state) {

@@ -54,7 +54,7 @@ void loop() {
 | 計測時刻 | `send()` した時刻を、サーバーの時計に直して付ける。つながらないあいだにためたものも同じ。NTP は要らない |
 | デバイストークンの保存（Preferences） | 先に保存し、それから使う。使ったことで、サーバーは保存できたとわかる |
 
-つなぐあいだだけは止まります（ネットワークのクライアントがそう作られているため）。`http://` なら一瞬、`https://` は TLS の握手で1秒くらいか、それ以上です。サーバーが許すあいだは、つないだままにして次の通信に使います。
+つなぐあいだだけは止まります（ネットワークのクライアントがそう作られているため）。`http://` なら一瞬、`https://` は TLS の握手で3秒くらいです（ESP32 で測った値）。サーバーが許すあいだは、つないだままにして次の通信に使います。
 
 ## http:// と https://
 
@@ -79,6 +79,6 @@ void loop() {
 
 ## テスト
 
-`cd tests && uv run pytest` で、PC の上で動きます（[host-arduino-core](https://github.com/tanakamasayuki/host-arduino-core)、[pytest-embedded-arduino-cli](https://github.com/tanakamasayuki/pytest-embedded-arduino-cli)）。`tests/scenarios/iot.json` に、デバイスがすることを順に書いてあります。Sandbox Kit のどのクライアントライブラリも、同じファイルで確かめます。原本はサーバーのリポジトリにあるので、変えたいときは issue で知らせてください。
+`cd tests && uv run pytest` で、PC の上で動きます（[host-arduino-core](https://github.com/tanakamasayuki/host-arduino-core)、[pytest-embedded-arduino-cli](https://github.com/tanakamasayuki/pytest-embedded-arduino-cli)）。`tests/board` は ESP32 の実機で動かします（`tests/.env.example` を `.env` に写して値を入れ、`uv run --env-file .env pytest board --profile esp32`）。`tests/scenarios/iot.json` に、デバイスがすることを順に書いてあります。Sandbox Kit のどのクライアントライブラリも、同じファイルで確かめます。原本はサーバーのリポジトリにあるので、変えたいときは issue で知らせてください。
 
 MIT License

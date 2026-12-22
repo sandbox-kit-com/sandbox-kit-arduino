@@ -5,3 +5,6 @@ __pycache__/
 .pytest-results/
 tests/scenarios/scenarios.h
 tests/output/
+
+.env
+!.env.example

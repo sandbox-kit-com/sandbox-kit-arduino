@@ -54,7 +54,7 @@ void loop() {
 | Measured times | Records carry the time of `send()` in the server's clock, also when they were kept offline. No NTP needed |
 | Keeping the device token (Preferences) | Saved first, then used; that tells the server it was kept |
 
-Connecting still blocks, because the network client does: a moment for `http://`, about a second or more for the TLS handshake of `https://`. The connection is kept for the next request when the server allows it.
+Connecting still blocks, because the network client does: a moment for `http://`, about 3 seconds (measured on an ESP32) for the TLS handshake of `https://`. The connection is kept for the next request when the server allows it.
 
 ## http:// or https://
 
@@ -79,6 +79,6 @@ Connecting still blocks, because the network client does: a moment for `http://`
 
 ## Tests
 
-`cd tests && uv run pytest` runs on the PC ([host-arduino-core](https://github.com/tanakamasayuki/host-arduino-core), [pytest-embedded-arduino-cli](https://github.com/tanakamasayuki/pytest-embedded-arduino-cli)). `tests/scenarios/iot.json` says step by step what a device must do; every client library of Sandbox Kit plays the same file. It is copied from the server's repository, so propose changes in an issue.
+`cd tests && uv run pytest` runs on the PC ([host-arduino-core](https://github.com/tanakamasayuki/host-arduino-core), [pytest-embedded-arduino-cli](https://github.com/tanakamasayuki/pytest-embedded-arduino-cli)). `tests/board` runs on an ESP32 (copy `tests/.env.example` to `.env`, then `uv run --env-file .env pytest board --profile esp32`). `tests/scenarios/iot.json` says step by step what a device must do; every client library of Sandbox Kit plays the same file. It is copied from the server's repository, so propose changes in an issue.
 
 MIT License

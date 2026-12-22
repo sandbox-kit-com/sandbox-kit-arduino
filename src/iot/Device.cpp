@@ -132,7 +132,12 @@ bool SandboxKitDevice::begin(const String &url) {
   }
   if (_keyBase.length() == 0) {
     uint32_t (*next)() = _random ? _random : systemRandom;
-    for (int i = 0; i < 4; i++) _keyBase += String((unsigned long)next(), 36);
+    // Not String(n, 36): the ESP32 core gives an empty string for that base.
+    char text[9];
+    for (int i = 0; i < 4; i++) {
+      snprintf(text, sizeof(text), "%08lx", (unsigned long)next());
+      _keyBase += text;
+    }
   }
   _running = true;
   _phase = IDLE;
