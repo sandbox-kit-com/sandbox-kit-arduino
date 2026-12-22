@@ -52,9 +52,9 @@ void loop() {
 | Waiting while someone operates the device, **without holding up `loop()`** | Instructions arrive at once, and buttons and sensors go on. `HTTPClient` would stop `loop()` for up to 25 seconds |
 | Sending again after a lost answer | The same key goes with it: records are not doubled, and a command neither gets lost nor runs twice |
 | Measured times | Records carry the time of `send()` in the server's clock, also when they were kept offline. No NTP needed |
-| Keeping the device token (Preferences) | Saved first, then used; that tells the server it was kept |
+| Keeping the device token across restarts | Saved first, then used; that tells the server it was kept |
 
-Connecting still blocks, because the network client does: a moment for `http://`, about 3 seconds (measured on an ESP32) for the TLS handshake of `https://`. The connection is kept for the next request when the server allows it.
+Connecting still blocks, because the network client does: a moment for `http://`, 3 to 5 seconds (measured on an ESP32) for the TLS handshake of `https://`. The connection is kept for the next request when the server allows it.
 
 ## Small boards: only what you use costs memory
 
@@ -63,12 +63,14 @@ What a sketch does not call is left out by the linker. On a CH32V203RB (128 KB f
 | The sketch uses | Flash | Added |
 |---|---|---|
 | `SandboxKitSender`: sends values, nothing else | 48 KB | 6 KB |
-| `SandboxKitDevice` with `send()` | 58 KB | 15 KB |
-| ... and `onDesired()`, `report()` (ArduinoJson comes in here) | 65 KB | 22 KB |
+| `SandboxKitDevice` with `send()` | 59 KB | 16 KB |
+| ... and `onDesired()`, `report()` (ArduinoJson comes in here) | 67 KB | 24 KB |
 
 Limits of memory, set for the whole build (`build_opt.h`, `build_flags`): `SANDBOX_KIT_MAX_ANSWER` (the longest answer; 16384, or 4096 on small boards) and `SANDBOX_KIT_BATCH_BYTES` (records in one request; 6000 or 1500).
 
-**CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. Two things differ from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h`, and the sketch says where the device token is kept (`setTokenStore()`), because it has to reserve the flash for it. The example has both.
+**CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. One thing differs from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h` (the example has it).
+
+**What differs from board to board** — the hardware ID, the model, random numbers and where the device token is kept — is in the library (`src/platform/`), not in your sketch. ESP32 keeps the token in Preferences, CH32V at the end of its flash. A sketch without a device reserves nothing. On other boards, give your own place with `setTokenStore()`.
 
 ## http:// or https://
 
@@ -87,7 +89,7 @@ Limits of memory, set for the whole build (`build_opt.h`, `build_flags`): `SANDB
 | `onCommand(name, handler)` | The handler fills in the result and returns whether it worked |
 | `onHello`, `onDeviceToken`, `onError`, `onDropped` | What happened |
 | `flush(timeoutMs)` | Until everything has gone up: before deep sleep |
-| `setHardwareId`, `setHardware`, `setFirmwareVersion` | ESP32: the MAC address and the chip unless set |
+| `setHardwareId`, `setHardware`, `setFirmwareVersion` | Known on ESP32 and CH32V unless set |
 | `setDeviceToken`, `setProvisioningToken`, `setTokenStore` | Authentication |
 | `SandboxKitSender`: `begin(url)`, `send(channel, field, value)`, `loop()`, `status()`, `setKey(key)` | Only sends records; one at a time |
 | `setWait`, `setBatchMs`, `setMaxRecords` | Waiting (on), uploads in one request (1000 ms), records kept offline (100) |

@@ -52,9 +52,9 @@ void loop() {
 | 誰かが操作しているあいだの待ち受け。**`loop()` は止めない** | 指示がすぐ届き、ボタンもセンサーも動き続ける。`HTTPClient` では、最大25秒 `loop()` が止まる |
 | 応答が届かなかったときの送り直し | 同じキーを付けて送る。レコードは二重にならず、コマンドは失われず、2回実行もしない |
 | 計測時刻 | `send()` した時刻を、サーバーの時計に直して付ける。つながらないあいだにためたものも同じ。NTP は要らない |
-| デバイストークンの保存（Preferences） | 先に保存し、それから使う。使ったことで、サーバーは保存できたとわかる |
+| 再起動しても残る、デバイストークンの保存 | 先に保存し、それから使う。使ったことで、サーバーは保存できたとわかる |
 
-つなぐあいだだけは止まります（ネットワークのクライアントがそう作られているため）。`http://` なら一瞬、`https://` は TLS の握手で3秒くらいです（ESP32 で測った値）。サーバーが許すあいだは、つないだままにして次の通信に使います。
+つなぐあいだだけは止まります（ネットワークのクライアントがそう作られているため）。`http://` なら一瞬、`https://` は TLS の握手で3〜5秒です（ESP32 で測った値）。サーバーが許すあいだは、つないだままにして次の通信に使います。
 
 ## 小さなボード: 使った分だけメモリを使う
 
@@ -63,12 +63,14 @@ void loop() {
 | スケッチが使うもの | フラッシュ | 増える分 |
 |---|---|---|
 | `SandboxKitSender`: 値を送るだけ | 48KB | 6KB |
-| `SandboxKitDevice` と `send()` | 58KB | 15KB |
-| さらに `onDesired()` と `report()`（ここで ArduinoJson が入る） | 65KB | 22KB |
+| `SandboxKitDevice` と `send()` | 59KB | 16KB |
+| さらに `onDesired()` と `report()`（ここで ArduinoJson が入る） | 67KB | 24KB |
 
 メモリの上限は、ビルド全体に効く形（`build_opt.h`、`build_flags`）で決めます。`SANDBOX_KIT_MAX_ANSWER`（応答の最大の長さ。16384、小さなボードでは 4096）と、`SANDBOX_KIT_BATCH_BYTES`（1回に送るレコードの量。6000 か 1500）です。
 
-**CH32V**（[ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36）: CH32V203RB・V307・V407 で、`http://` を使って動かしました。サンプルは **LampEthernet** です。ESP32 と違うのは2つです。ArduinoJson のために `build_opt.h` に `-DARDUINOJSON_ENABLE_STD_STREAM=0` が要ることと、デバイストークンの保存先をスケッチから渡すこと（`setTokenStore()`。フラッシュの場所を、スケッチが確保する決まりのため）です。どちらもサンプルに入っています。
+**CH32V**（[ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36）: CH32V203RB・V307・V407 で、`http://` を使って動かしました。サンプルは **LampEthernet** です。ESP32 と違うのは、ArduinoJson のために `build_opt.h` に `-DARDUINOJSON_ENABLE_STD_STREAM=0` が要ることだけです（サンプルに入っています）。
+
+**ボードごとに違うこと**（端末の ID、機種の名前、乱数、デバイストークンの保存先）は、スケッチではなくライブラリ（`src/platform/`）が受け持ちます。トークンは、ESP32 では Preferences、CH32V ではフラッシュの終わりに残します。デバイスを使わないスケッチは、場所を取りません。ほかのボードでは、`setTokenStore()` で保存先を渡してください。
 
 ## http:// と https://
 
@@ -87,7 +89,7 @@ void loop() {
 | `onCommand(name, handler)` | 結果を入れて、うまくいったかを返す |
 | `onHello`、`onDeviceToken`、`onError`、`onDropped` | 起きたこと |
 | `flush(timeoutMs)` | 全部送り終わるまで待つ。ディープスリープの前に使う |
-| `setHardwareId`、`setHardware`、`setFirmwareVersion` | ESP32 では、決めなければ MAC アドレスとチップの名前 |
+| `setHardwareId`、`setHardware`、`setFirmwareVersion` | ESP32 と CH32V では、決めなくてもわかる |
 | `setDeviceToken`、`setProvisioningToken`、`setTokenStore` | 認証 |
 | `SandboxKitSender`: `begin(url)`、`send(channel, field, value)`、`loop()`、`status()`、`setKey(key)` | レコードを1つずつ送るだけ |
 | `setWait`、`setBatchMs`、`setMaxRecords` | 待ち受け（オン）、1回にまとめる間隔（1000ミリ秒）、つながらないあいだにためる数（100） |

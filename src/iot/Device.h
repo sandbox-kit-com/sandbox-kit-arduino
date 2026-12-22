@@ -3,17 +3,8 @@
 #include <ArduinoJson.h>
 #include <utility>
 
+#include "../platform/Platform.h"
 #include "../core/Transport.h"
-
-/// Keeps the device token across restarts, per workspace.
-class SandboxKitTokenStore {
-public:
-  virtual ~SandboxKitTokenStore() {}
-  virtual String load(const String &workspace) = 0;
-  /// An empty token: forget it. False when it could not be saved: the device then does not
-  /// confirm the token, and is given it again.
-  virtual bool save(const String &workspace, const String &token) = 0;
-};
 
 struct SandboxKitError {
   int status;      ///< The HTTP status; 0 when no answer came.
@@ -38,17 +29,17 @@ public:
 
   // ---- Before begin() ----
 
-  /// A value that tells this device apart, the same after a restart. On ESP32 the MAC address
-  /// is used unless you set one.
+  /// A value that tells this device apart, the same after a restart. Known on ESP32 and CH32V
+  /// (the MAC address, the unique ID of the chip).
   void setHardwareId(const String &id) { _hardwareId = id; }
-  /// The model, for example "esp32-s3" (known on ESP32). Firmware is delivered per model.
+  /// The model, for example "esp32-s3" (known on ESP32 and CH32V). Firmware is delivered per model.
   void setHardware(const String &hardware) { _hardware = hardware; }
   void setFirmwareVersion(const String &version) { _firmwareVersion = version; }
   /// When the device was registered on the screen.
   void setDeviceToken(const String &token);
   /// For provisioning: the device gets its own device token in its first hello.
   void setProvisioningToken(const String &token) { _provisioningToken = token; }
-  /// Where the device token is kept (ESP32: in Preferences unless you set one).
+  /// A place of your own for the device token. ESP32 and CH32V have one already.
   void setTokenStore(SandboxKitTokenStore &store) { _store = &store; }
   /// Wait for instructions while someone operates the device (default true).
   void setWait(bool wait) { _wait = wait; }

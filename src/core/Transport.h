@@ -51,5 +51,6 @@ private:
   State _state = IDLE;
   Part _part = STATUS;
   long _left = -1;  ///< Bytes of the body (or chunk) to come; -1: until the connection closes.
+  uint32_t _usedAt = 0, _keepMs = 0;  ///< When the last answer ended; how long the connection is good after it.
   bool _chunked = false, _keep = false, _reused = false;
 };

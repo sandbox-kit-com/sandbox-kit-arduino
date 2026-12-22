@@ -1,27 +1,11 @@
 #include "Device.h"
 
-#if defined(ARDUINO_ARCH_ESP32)
-#include <Preferences.h>
-#include <esp_mac.h>
-#include <esp_random.h>
-#endif
-
 namespace {
 
 constexpr int WAIT_S = 25;
 constexpr uint32_t TIMEOUT_MS = 15000;
 constexpr int64_t SLOW_MS = 300000;
 constexpr size_t LINES_AT_ONCE = 20;
-
-uint32_t systemRandom() {
-#if defined(ARDUINO_ARCH_ESP32)
-  return esp_random();
-#elif defined(ARDUINO_ARCH_CH32RV)
-  return ch32rv_random();
-#else
-  return ((uint32_t)random(0x10000) << 16 | (uint32_t)random(0x10000)) ^ (uint32_t)micros();
-#endif
-}
 
 uint32_t systemMillis() { return millis(); }
 
@@ -40,33 +24,6 @@ int64_t epochOf(const String &iso) {
   const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + part[2] - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
   return ((int64_t)(era * 146097 + doe - 719468) * 86400 + part[3] * 3600 + part[4] * 60 + part[5]) * 1000;
 }
-
-#if defined(ARDUINO_ARCH_ESP32)
-/// The device token in NVS, with the workspace it is for: another workspace starts without one.
-class PreferencesStore : public SandboxKitTokenStore {
-public:
-  String load(const String &workspace) override {
-    Preferences p;
-    if (!p.begin("sandboxkit", true)) return String();
-    const String token = p.getString("iot_w", "") == workspace ? p.getString("iot_token", "") : String();
-    p.end();
-    return token;
-  }
-  bool save(const String &workspace, const String &token) override {
-    Preferences p;
-    if (!p.begin("sandboxkit", false)) return false;
-    bool ok = true;
-    if (token.length() == 0) {
-      p.remove("iot_token");
-    } else {
-      ok = p.putString("iot_w", workspace) == workspace.length() && p.putString("iot_token", token) == token.length();
-    }
-    p.end();
-    return ok;
-  }
-};
-PreferencesStore preferencesStore;
-#endif
 
 }  // namespace
 
@@ -134,27 +91,16 @@ bool SandboxKitDevice::begin(const String &url) {
   _workspace = url.substring(id + 6);
   while (_workspace.endsWith("/")) _workspace.remove(_workspace.length() - 1);
   if (_workspace.length() == 0 || (_http && !_http->setUrl(url))) return false;
-#if defined(ARDUINO_ARCH_ESP32)
-  if (_hardwareId.length() == 0) {
-    uint8_t mac[6];
-    char text[18];
-    esp_efuse_mac_get_default(mac);
-    snprintf(text, sizeof(text), "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    _hardwareId = text;
-  }
-  if (_hardware.length() == 0) {
-    _hardware = CONFIG_IDF_TARGET;  // esp32s3 -> esp32-s3
-    if (_hardware.length() > 5) _hardware = _hardware.substring(0, 5) + "-" + _hardware.substring(5);
-  }
-  if (!_store) _store = &preferencesStore;
-#endif
+  if (_hardwareId.length() == 0) _hardwareId = sandboxKitPlatformId();
+  if (_hardware.length() == 0) _hardware = sandboxKitPlatformModel();
+  if (!_store) _store = sandboxKitPlatformStore();
   if (_hardwareId.length() == 0) return false;
   if (_store) {
     const String kept = _store->load(_workspace);
     if (kept.length()) _deviceToken = kept;
   }
   if (_keyBase.length() == 0) {
-    uint32_t (*next)() = _random ? _random : systemRandom;
+    uint32_t (*next)() = _random ? _random : sandboxKitPlatformRandom;
     static const char hex[] = "0123456789abcdef";
     for (int i = 0; i < 4; i++) {
       uint32_t r = next();
@@ -414,6 +360,7 @@ void SandboxKitDevice::helloAnswered(SandboxKitJson j) {
   bool again = false;
   const String token = j["device_token"].text();
   if (token.length()) {
+    if (!_store) tell(ERROR, {}, "store", 0, "no place to keep the device token: it is lost at the next restart. Give one with setTokenStore()");
     // Saved first, used after: saying hello with it tells the server it was kept.
     if (_store && !_store->save(_workspace, token)) {
       tell(ERROR, {}, "store", 0, "the device token could not be saved");
@@ -504,6 +451,6 @@ int64_t SandboxKitDevice::backoff() {
 }
 
 int64_t SandboxKitDevice::jitter(int64_t ms) {
-  const uint32_t r = (_random ? _random : systemRandom)() % 1000;
+  const uint32_t r = (_random ? _random : sandboxKitPlatformRandom)() % 1000;
   return ms + ms * r / 5000;
 }

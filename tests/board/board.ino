@@ -21,10 +21,6 @@ static void start(const String &url) {
   }
 #endif
   if (!device) device = new SandboxKitDevice(plain);
-  if (boardId().length()) device->setHardwareId(boardId());
-#if defined(BOARD_STORE)
-  device->setTokenStore(tokenStore);
-#endif
   device->onHello([](const String &name) { Serial.printf("HELLO %s %s\n", name.c_str(), device->authentication().c_str()); });
   device->onDeviceToken([](const String &) { Serial.println("TOKEN saved"); });
   device->onDesired([](JsonObjectConst value) {

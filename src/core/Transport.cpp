@@ -43,7 +43,9 @@ bool SandboxKitHttp::post(const String &path, const String &body, const String &
   }
   _request += "\r\n\r\n";
   _request += body;
-  _reused = _keep && _client.connected();
+  // The server closes a connection nobody uses. The board does not always notice, and would wait
+  // for an answer that never comes; so an old one is not used again.
+  _reused = _keep && millis() - _usedAt < _keepMs && _client.connected();
   if (!_reused) _client.stop();
   return transmit();
 }
@@ -58,6 +60,7 @@ bool SandboxKitHttp::transmit() {
   _left = -1;
   _chunked = false;
   _keep = true;
+  _keepMs = 4000;
   while (_reused && _client.available()) _client.read();  // nothing of an earlier answer
   if (!_reused && !_client.connect(_host.c_str(), _port)) return false;
   const uint8_t *data = (const uint8_t *)_request.c_str();
@@ -148,6 +151,11 @@ SandboxKitTransport::State SandboxKitHttp::poll() {
             _left = value.toInt();
           } else if (name == "retry-after") {
             retryAfter = value.toInt();
+          } else if (name == "keep-alive") {
+            // "timeout=5, max=100": a second less, for the way there.
+            const int at = value.indexOf("timeout=");
+            const long seconds = at >= 0 ? value.substring(at + 8).toInt() : 0;
+            if (seconds > 0 && seconds < 3600) _keepMs = (uint32_t)(seconds - 1) * 1000;
           } else {
             value.toLowerCase();
             if (name == "transfer-encoding" && value.indexOf("chunked") >= 0) _chunked = true;
@@ -181,6 +189,7 @@ SandboxKitTransport::State SandboxKitHttp::poll() {
 
 SandboxKitTransport::State SandboxKitHttp::finish() {
   if (!_keep) _client.stop();
+  _usedAt = millis();
   _request = String();
   return _state = DONE;
 }

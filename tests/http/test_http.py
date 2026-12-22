@@ -70,6 +70,8 @@ class Server:
             time.sleep(1)
             for i in range(len(plain)):
                 c.sendall(plain[i:i + 1])
+        elif case == "short":
+            c.sendall(ok + b"Keep-Alive: timeout=2, max=100\r\nContent-Length: %d\r\n\r\n" % len(text) + text)
         elif case == "busy":
             c.sendall(b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 30\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(text) + text)
             return False
@@ -104,12 +106,16 @@ def test_http(dut):
         ("drop", "done", "200", "11", "ue}", "-1", "no"),
         ("truncated", "failed", "200", "11", "ue}", "-1", "no"),
         ("slow", "done", "200", "11", "ue}", "-1", "no"),
+        ("short", "done", "200", "11", "ue}", "-1", "no"),
+        ("plain", "done", "200", "11", "ue}", "-1", "no"),
         ("busy", "done", "429", "11", "ue}", "30", "no"),
-        ("too-long", "failed", "200", got[9][3], got[9][4], "-1", "no"),
+        ("too-long", "failed", "200", got[11][3], got[11][4], "-1", "no"),
         ("plain", "done", "200", "11", "ue}", "-1", "no"),
     ]
     first = [r[0] for r in server.requests[:4]]
     assert first == [1, 1, 1, 1], "one connection is used again"
+    short = [r[1] for r in server.requests].index("/base/short")
+    assert server.requests[short + 1][0] != server.requests[short][0], "a connection the server is about to close is not used"
     _, path, headers, _ = server.requests[0]
     assert (path, headers["authorization"], headers["idempotency-key"], headers["host"]) == ("/base/plain", "Bearer tt_1", "k-1", f"127.0.0.1:{server.port}")
     assert len(server.requests[1][3]) == 3000

@@ -86,6 +86,9 @@ void setup() {
   ask("/drop", "{}");
   ask("/truncated", "{}");
   ask("/slow", "{}");
+  ask("/short", "{}");  // the server keeps this connection for 2 seconds
+  delay(1500);
+  ask("/plain", "{}");
   ask("/busy", "{}");
   ask("/too-long", "{}");
   ask("/plain", "{}");
