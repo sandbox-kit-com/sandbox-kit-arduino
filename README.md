@@ -8,7 +8,7 @@ Now in it: **`SandboxKitIoT.h`**, a device of [IoT Sandbox Kit](https://iot.sand
 
 > Version 0.x: names may still change. Sandbox Kit promises nothing about storage or availability; do not use it for work.
 
-Boards: ESP32 family (Arduino core 3.x). Needs [ArduinoJson](https://arduinojson.org/) 7.
+Boards: ESP32 family (Arduino core 3.x), and CH32V with Ethernet (see below). Needs [ArduinoJson](https://arduinojson.org/) 7.
 
 ## Try it
 
@@ -56,6 +56,20 @@ void loop() {
 
 Connecting still blocks, because the network client does: a moment for `http://`, about 3 seconds (measured on an ESP32) for the TLS handshake of `https://`. The connection is kept for the next request when the server allows it.
 
+## Small boards: only what you use costs memory
+
+What a sketch does not call is left out by the linker. On a CH32V203RB (128 KB flash, 64 KB RAM), where the Ethernet and TCP of the core alone take 43 KB of flash:
+
+| The sketch uses | Flash | Added |
+|---|---|---|
+| `SandboxKitSender`: sends values, nothing else | 48 KB | 6 KB |
+| `SandboxKitDevice` with `send()` | 58 KB | 15 KB |
+| ... and `onDesired()`, `report()` (ArduinoJson comes in here) | 65 KB | 22 KB |
+
+Limits of memory, set for the whole build (`build_opt.h`, `build_flags`): `SANDBOX_KIT_MAX_ANSWER` (the longest answer; 16384, or 4096 on small boards) and `SANDBOX_KIT_BATCH_BYTES` (records in one request; 6000 or 1500).
+
+**CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. Two things differ from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h`, and the sketch says where the device token is kept (`setTokenStore()`), because it has to reserve the flash for it. The example has both.
+
 ## http:// or https://
 
 - `WiFiClient` with `http://`: light. Fine for values that are no secret; anyone on the way can read them, and the tokens too.
@@ -75,6 +89,7 @@ Connecting still blocks, because the network client does: a moment for `http://`
 | `flush(timeoutMs)` | Until everything has gone up: before deep sleep |
 | `setHardwareId`, `setHardware`, `setFirmwareVersion` | ESP32: the MAC address and the chip unless set |
 | `setDeviceToken`, `setProvisioningToken`, `setTokenStore` | Authentication |
+| `SandboxKitSender`: `begin(url)`, `send(channel, field, value)`, `loop()`, `status()`, `setKey(key)` | Only sends records; one at a time |
 | `setWait`, `setBatchMs`, `setMaxRecords` | Waiting (on), uploads in one request (1000 ms), records kept offline (100) |
 
 ## Tests

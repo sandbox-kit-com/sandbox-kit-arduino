@@ -1,11 +1,7 @@
 #pragma once
 
-#include <Arduino.h>
 #include <ArduinoJson.h>
-#include <deque>
-#include <functional>
 #include <utility>
-#include <vector>
 
 #include "../core/Transport.h"
 
@@ -37,6 +33,8 @@ public:
   /// Over a transport of your own.
   explicit SandboxKitDevice(SandboxKitTransport &transport);
   ~SandboxKitDevice();
+  SandboxKitDevice(const SandboxKitDevice &) = delete;
+  SandboxKitDevice &operator=(const SandboxKitDevice &) = delete;
 
   // ---- Before begin() ----
 
@@ -73,51 +71,58 @@ public:
   // ---- Sending up ----
 
   template <typename T> void send(const char *channel, const char *field, T value) {
-    JsonDocument record;
-    record[field] = value;
-    send(channel, record.as<JsonObjectConst>());
+    add(RECORDS, channel, "{" + member(field, value) + "}");
   }
   /// Several fields in one record. Give "time" when it was measured earlier.
-  void send(const char *channel, JsonObjectConst record);
+  void send(const char *channel, JsonObjectConst record) {
+    if (record.size() > 0) add(RECORDS, channel, text(record), !record["time"].isNull());
+  }
   void send(const char *channel, const JsonDocument &record) { send(channel, record.as<JsonObjectConst>()); }
 
   /// Reports the current state. It is merged; null removes a key.
-  template <typename T> void report(const char *key, T value) {
-    _reported[key] = value;
-    _hasReported = true;
+  template <typename T> void report(const char *key, T value) { add(REPORTED, key, member(key, value)); }
+  void report(JsonObjectConst state) {
+    for (JsonPairConst p : state) add(REPORTED, p.key().c_str(), sandboxKitJson(p.key().c_str()) + ":" + text(p.value()));
   }
-  void report(JsonObjectConst state);
 
-  void event(const char *type, JsonObjectConst data = JsonObjectConst(), const char *level = "info");
-  void log(const String &message, const char *level = "info");
+  void event(const char *type, const char *level = "info") { add(EVENTS, "", "{" + member("type", type) + "," + member("level", level) + "}"); }
+  void event(const char *type, JsonObjectConst data, const char *level = "info") {
+    add(EVENTS, "", "{" + member("type", type) + "," + member("level", level) + ",\"data\":" + text(data) + "}");
+  }
+  void log(const String &message, const char *level = "info") { add(LOGS, "", "{" + member("level", level) + "," + member("message", message) + "}"); }
   /// What the device is, when it changed ("rssi", "free_heap"...).
-  template <typename T> void info(const char *key, T value) {
-    _info[key] = value;
-    _hasInfo = true;
-  }
+  template <typename T> void info(const char *key, T value) { add(INFO, key, member(key, value)); }
   /// The result of a command that has no handler of onCommand(name, ...).
-  void result(const String &id, bool done = true, JsonObjectConst result = JsonObjectConst());
+  void result(const String &id, bool done = true) { resultJson(id, done, String()); }
+  void result(const String &id, bool done, JsonObjectConst result) { resultJson(id, done, result.isNull() ? String() : text(result)); }
   /// "downloading", "installing", "done" or "failed".
-  void firmwareStatus(const char *status, const char *version, const char *message = nullptr);
+  void firmwareStatus(const char *status, const char *version, const char *message = "") {
+    add(FIRMWARE, "", "{" + member("status", status) + "," + member("version", version) + "," + member("message", message) + "}");
+  }
   /// Asks the server to answer at once for a while (just after a button press, for example).
-  void active() { _active = true; }
+  void active() { add(ACTIVE, "active", "true"); }
 
-  // ---- What comes down ----
+  // ---- What comes down. Each costs memory only in a sketch that uses it. ----
 
-  /// Fills in the result; returns whether it worked (done or failed).
-  using CommandHandler = std::function<bool(JsonObjectConst args, JsonObject result)>;
-  void onCommand(const char *name, CommandHandler handler) { _handlers.emplace_back(String(name), std::move(handler)); }
-  /// Commands without a handler of their own. Return the result later with result().
-  void onCommand(std::function<void(const String &id, const String &name, JsonObjectConst args)> f) { _onCommand = std::move(f); }
-  void onDesired(std::function<void(JsonObjectConst value)> f) { _onDesired = std::move(f); }
-  void onConfig(std::function<void(JsonObjectConst value)> f) { _onConfig = std::move(f); }
-  void onFirmware(std::function<void(JsonObjectConst firmware)> f) { _onFirmware = std::move(f); }
-  void onHello(std::function<void(const String &name)> f) { _onHello = std::move(f); }
-  void onDeviceToken(std::function<void(const String &token)> f) { _onDeviceToken = std::move(f); }
-  /// The device goes on by itself after an error, unless the workspace is gone.
-  void onError(std::function<void(const SandboxKitError &error)> f) { _onError = std::move(f); }
-  /// Uploads that will never be sent: too many kept ("too_many"), or refused by the server.
-  void onDropped(std::function<void(size_t count, const String &reason)> f) { _onDropped = std::move(f); }
+  /// f(JsonObjectConst value)
+  template <typename F> void onDesired(F f) { on(new ObjectHandler<F>(DESIRED, std::move(f))); }
+  template <typename F> void onConfig(F f) { on(new ObjectHandler<F>(CONFIG, std::move(f))); }
+  template <typename F> void onFirmware(F f) { on(new ObjectHandler<F>(FIRMWARE_NEWS, std::move(f))); }
+  /// bool f(JsonObjectConst args, JsonObject result): fills in the result; returns whether it
+  /// worked (done or failed).
+  template <typename F> void onCommand(const char *name, F f) { on(new CommandHandler<F>(name, std::move(f))); }
+  /// f(const String &id, const String &name, JsonObjectConst args): commands without a handler of
+  /// their own. Return the result later with result().
+  template <typename F> void onCommand(F f) { on(new AnyCommandHandler<F>(std::move(f))); }
+  /// f(const String &name)
+  template <typename F> void onHello(F f) { on(new TextHandler<F>(SAID_HELLO, std::move(f))); }
+  /// f(const String &token)
+  template <typename F> void onDeviceToken(F f) { on(new TextHandler<F>(TOKEN, std::move(f))); }
+  /// f(const SandboxKitError &error). The device goes on by itself, unless the workspace is gone.
+  template <typename F> void onError(F f) { on(new ErrorHandler<F>(std::move(f))); }
+  /// f(size_t count, const String &reason): uploads that will never be sent: too many kept
+  /// ("too_many"), or refused by the server.
+  template <typename F> void onDropped(F f) { on(new DroppedHandler<F>(std::move(f))); }
 
   // ---- How it is ----
 
@@ -133,10 +138,100 @@ public:
   void setRandom(uint32_t (*next)()) { _random = next; }
 
 private:
-  struct Record { String channel; int64_t at; String json; bool timed; };
+  // ---- Handlers: a list of what the sketch registered ----
+
+  enum News : uint8_t { DESIRED, CONFIG, FIRMWARE_NEWS, COMMANDS, SAID_HELLO, TOKEN, ERROR, DROPPED };
+  struct Handler {
+    explicit Handler(News what) : news(what) {}
+    virtual ~Handler() {}
+    /// `json`: what came down. `text`: a name, a token, an error code, a reason. `number`: a
+    /// count, a status, or the newest command the device had.
+    virtual void tell(SandboxKitDevice &device, SandboxKitJson json, const String &text, int64_t number, const String &more) = 0;
+    /// Takes one command; false when it is not for this handler.
+    virtual bool command(SandboxKitDevice &, SandboxKitJson) { return false; }
+    Handler *next = nullptr;
+    News news;
+  };
+  template <typename F> struct ObjectHandler : Handler {
+    ObjectHandler(News news, F f) : Handler(news), f(std::move(f)) {}
+    void tell(SandboxKitDevice &, SandboxKitJson json, const String &, int64_t, const String &) override {
+      JsonDocument d;
+      deserializeJson(d, json.at, json.length);
+      f(d.as<JsonObjectConst>());
+    }
+    F f;
+  };
+  template <typename F> struct TextHandler : Handler {
+    TextHandler(News news, F f) : Handler(news), f(std::move(f)) {}
+    void tell(SandboxKitDevice &, SandboxKitJson, const String &text, int64_t, const String &) override { f(text); }
+    F f;
+  };
+  template <typename F> struct ErrorHandler : Handler {
+    explicit ErrorHandler(F f) : Handler(ERROR), f(std::move(f)) {}
+    void tell(SandboxKitDevice &, SandboxKitJson, const String &text, int64_t number, const String &more) override { f(SandboxKitError{(int)number, text, more}); }
+    F f;
+  };
+  template <typename F> struct DroppedHandler : Handler {
+    explicit DroppedHandler(F f) : Handler(DROPPED), f(std::move(f)) {}
+    void tell(SandboxKitDevice &, SandboxKitJson, const String &text, int64_t number, const String &) override { f((size_t)number, text); }
+    F f;
+  };
+  /// The first of these in the list gives out all the commands.
+  struct Commands : Handler {
+    Commands() : Handler(COMMANDS) {}
+    void tell(SandboxKitDevice &device, SandboxKitJson json, const String &, int64_t number, const String &) override { device.giveOut(this, json, number); }
+  };
+  template <typename F> struct CommandHandler : Commands {
+    CommandHandler(const char *name, F f) : name(name), f(std::move(f)) {}
+    bool command(SandboxKitDevice &device, SandboxKitJson c) override {
+      if (c["name"].text() != name) return false;
+      JsonDocument args, out;
+      const SandboxKitJson a = c["args"];
+      if (a) deserializeJson(args, a.at, a.length);
+      const bool done = f(args.as<JsonObjectConst>(), out.to<JsonObject>());
+      if (!c["needs_result"].is("false")) device.result(c["id"].text(), done, out.as<JsonObjectConst>());
+      return true;
+    }
+    String name;
+    F f;
+  };
+  template <typename F> struct AnyCommandHandler : Commands {
+    explicit AnyCommandHandler(F f) : f(std::move(f)) {}
+    bool command(SandboxKitDevice &, SandboxKitJson c) override {
+      JsonDocument args;
+      const SandboxKitJson a = c["args"];
+      if (a) deserializeJson(args, a.at, a.length);
+      f(c["id"].text(), c["name"].text(), args.as<JsonObjectConst>());
+      return true;
+    }
+    F f;
+  };
+
+  void on(Handler *handler);
+  bool tell(News news, SandboxKitJson json, const String &text = String(), int64_t number = 0, const String &more = String());
+  void giveOut(Handler *first, SandboxKitJson commands, int64_t had);
+
+  // ---- What waits to go up: one list for every kind ----
+
+  enum Section : uint8_t { RECORDS, REPORTED, INFO, LOGS, EVENTS, RESULTS, FIRMWARE, ACTIVE, SECTIONS };
+  struct Item {
+    Item *next;
+    Section section;
+    bool timed;  ///< The record has a time of its own.
+    bool now;    ///< Goes into the request being made.
+    int64_t at;
+    String key;  ///< The channel of a record, the key of a reported or info value.
+    String json;
+  };
+
+  template <typename T> static String member(const char *key, T value) { return sandboxKitJson(key) + ":" + sandboxKitJson(value); }
+  static String member(const char *key, const String &value) { return sandboxKitJson(key) + ":" + sandboxKitJson(value); }
+  static String text(JsonVariantConst v) { String s; serializeJson(v, s); return s; }
+  void add(Section section, const char *key, const String &json, bool timed = false);
+  void resultJson(const String &id, bool done, const String &json);
 
   int64_t now();
-  bool hasUploads() const;
+  bool hasUploads() const { return _hasBatch || _items; }
   int64_t uploadAt() const;
   bool inFlight() const { return _phase >= HELLO; }
   void turn();
@@ -144,48 +239,36 @@ private:
   void sync(bool wait);
   void takeBatch();
   void answered();
-  void helloAnswered(JsonObjectConst j);
-  void take(JsonObjectConst j, bool waited);
-  void command(JsonObjectConst c);
+  void helloAnswered(SandboxKitJson j);
+  void take(SandboxKitJson j, bool waited);
   void failed(int status, const String &code, const String &message, long retryAfter);
   String have() const;
   String nextKey();
   int64_t jitter(int64_t ms);
   int64_t backoff();
-  void append(String &body, const char *name, std::vector<String> &lines);
 
   SandboxKitHttp *_http = nullptr;
   SandboxKitTransport *_transport;
   SandboxKitTokenStore *_store = nullptr;
+  Handler *_handlers = nullptr;
+  Item *_items = nullptr;
+  size_t _records = 0;
   String _hardwareId, _hardware, _firmwareVersion, _provisioningToken, _workspace;
-  bool _wait = true;
   uint32_t _batchMs = 1000;
   size_t _maxRecords = 100;
 
-  bool _running = false;
+  bool _wait = true, _running = false, _hasOffset = false;
   Phase _phase = STOPPED;
+  uint8_t _failures = 0, _refusals = 0;
   String _name, _authentication, _deviceToken, _temporary;
   int64_t _temporaryEndsAt = 0, _offset = 0, _startedAt = 0, _nextAt = 0, _notBefore = 0, _lastUploadAt = INT64_MIN / 2;
-  bool _hasOffset = false;
   int64_t _haveDesired = -1, _haveConfig = -1, _haveCommands = -1;
-  uint8_t _failures = 0, _refusals = 0;
 
-  std::deque<Record> _records;
-  JsonDocument _reported, _info;
-  bool _hasReported = false, _hasInfo = false, _active = false;
-  std::vector<String> _logs, _events, _results, _firmware;
-  /// Taken from the queue and sent, not answered yet. Goes again with the same key until it is.
+  /// Taken from the list and sent, not answered yet. Goes again with the same key until it is.
   bool _hasBatch = false;
   String _batch, _batchKey, _helloKey, _keyBase;
   size_t _batchCount = 0;
   uint32_t _keys = 0;
-
-  std::vector<std::pair<String, CommandHandler>> _handlers;
-  std::function<void(const String &, const String &, JsonObjectConst)> _onCommand;
-  std::function<void(JsonObjectConst)> _onDesired, _onConfig, _onFirmware;
-  std::function<void(const String &)> _onHello, _onDeviceToken;
-  std::function<void(const SandboxKitError &)> _onError;
-  std::function<void(size_t, const String &)> _onDropped;
 
   uint32_t (*_millis)() = nullptr;
   uint32_t (*_random)() = nullptr;

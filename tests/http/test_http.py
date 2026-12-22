@@ -48,7 +48,7 @@ class Server:
         ok = b"HTTP/1.1 200 OK\r\n"
         text = b'{"ok":true}'
         plain = ok + b"Content-Length: %d\r\n\r\n" % len(text) + text
-        case = path.removeprefix("/base/")
+        case = path.removeprefix("/base/").removeprefix("channels/")
         if case in ("plain", "drop"):
             c.sendall(plain)
         elif case == "chunked":
@@ -84,10 +84,17 @@ def test_http(dut):
     dut.write(f"{server.port}\n")
     got = []
     while True:
-        m = dut.expect(r"CASE /(\S+) (\w+) status=(\d+) length=(\d+) end=(\S+) retry=(-?\d+) blocked=(\w+)|END\r?\n", timeout=30)
+        m = dut.expect(r"CASE /(\S+) (\w+) status=(\d+) length=(\d+) end=(\S+) retry=(-?\d+) blocked=(\w+)|JSON", timeout=30)
         if m.group(1) is None:
             break
         got.append(tuple(g.decode() for g in m.groups()))
+    line = dut.expect(r" ([^\r\n]*)\r?\n").group(1).decode()
+    assert line == r'25.3 -0.25 -7 0 null 1797584400000 200 -9223372036854775808 true null "a\"b\\\u000a"'
+    dut.expect_exact('READ x}"y -12 3 7 0 1 0')
+    dut.expect_exact("CUT 2 0")  # cut inside the last value: only `"` or `""` of it is there
+    dut.expect_exact("SENDER 1 0 200 429")
+    sent = [(r[1], r[2].get("authorization"), r[3]) for r in server.requests if "/channels/" in r[1]]
+    assert sent == [("/base/channels/plain", "Bearer ak_1", b'{"temperature":25.3}'), ("/base/channels/busy", "Bearer ak_1", b'{"place":"here"}')]
     assert got == [
         ("plain", "done", "200", "11", "ue}", "-1", "no"),
         ("chunked", "done", "200", "718", 'y"}', "-1", "no"),

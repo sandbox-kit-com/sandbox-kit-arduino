@@ -7,22 +7,24 @@
 //   fresh                            restart, unless no device was started yet
 // Until a device is started, it says READY every second.
 #include <SandboxKitIoT.h>
-#include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include "net.h"
 
-static WiFiClient plain;
-static WiFiClientSecure tls;
 static SandboxKitDevice *device;
 static String ca, line;
-static uint32_t longestWaiting, longestAny;
+static uint32_t longestWaiting, longestAny, leastHeap = UINT32_MAX;
 
 static void start(const String &url) {
+#if defined(BOARD_TLS)
   if (url.startsWith("https://")) {
     tls.setCACert(ca.c_str());
     device = new SandboxKitDevice(tls);
-  } else {
-    device = new SandboxKitDevice(plain);
   }
+#endif
+  if (!device) device = new SandboxKitDevice(plain);
+  if (boardId().length()) device->setHardwareId(boardId());
+#if defined(BOARD_STORE)
+  device->setTokenStore(tokenStore);
+#endif
   device->onHello([](const String &name) { Serial.printf("HELLO %s %s\n", name.c_str(), device->authentication().c_str()); });
   device->onDeviceToken([](const String &) { Serial.println("TOKEN saved"); });
   device->onDesired([](JsonObjectConst value) {
@@ -51,25 +53,20 @@ static void obey(const String &text) {
   } else if (word == "send") {
     device->send("room", "n", rest.toInt());
   } else if (word == "stats") {
-    Serial.printf("STATS waiting=%lu any=%lu heap=%lu\n", (unsigned long)longestWaiting, (unsigned long)longestAny, (unsigned long)ESP.getMinFreeHeap());
+    Serial.printf("STATS waiting=%lu any=%lu heap=%lu\n", (unsigned long)longestWaiting, (unsigned long)longestAny, (unsigned long)leastHeap);
     longestWaiting = longestAny = 0;
   } else if (word == "restart" || (word == "fresh" && device)) {
-    ESP.restart();
+    restartBoard();
   }
 }
 
 void setup() {
-  Serial.setRxBufferSize(4096);
+#if defined(BOARD_TLS)
+  Serial.setRxBufferSize(4096);  // for the certificate
+#endif
   Serial.begin(115200);
   Serial.println("BOOT");
-  for (;;) {
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    for (int i = 0; i < 200 && WiFi.status() != WL_CONNECTED; i++) delay(50);
-    if (WiFi.status() == WL_CONNECTED) break;
-    Serial.printf("WIFI not connected (%d), again\n", (int)WiFi.status());
-    WiFi.disconnect(true);
-    delay(500);
-  }
+  joinNetwork();
 }
 
 void loop() {
@@ -82,7 +79,8 @@ void loop() {
     const bool waiting = device->phase() == SandboxKitDevice::WAITING;
     const uint32_t t = millis();
     device->loop();
-    const uint32_t took = millis() - t;
+    const uint32_t took = millis() - t, heap = freeHeap();
+    if (heap < leastHeap) leastHeap = heap;
     if (took > longestAny) longestAny = took;
     // Still waiting after it: this one had nothing to connect or to send.
     if (waiting && device->phase() == SandboxKitDevice::WAITING && took > longestWaiting) longestWaiting = took;

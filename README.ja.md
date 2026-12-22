@@ -8,7 +8,7 @@
 
 > 0.x のあいだは、名前が変わることがあります。Sandbox Kit は、保存も稼働も約束しません。仕事には使わないでください。
 
-対応するボードは ESP32 系（Arduino コア 3.x）です。[ArduinoJson](https://arduinojson.org/) 7 を使います。
+対応するボードは、ESP32 系（Arduino コア 3.x）と、イーサネットのある CH32V（下の説明を見てください）です。[ArduinoJson](https://arduinojson.org/) 7 を使います。
 
 ## 試す
 
@@ -56,6 +56,20 @@ void loop() {
 
 つなぐあいだだけは止まります（ネットワークのクライアントがそう作られているため）。`http://` なら一瞬、`https://` は TLS の握手で3秒くらいです（ESP32 で測った値）。サーバーが許すあいだは、つないだままにして次の通信に使います。
 
+## 小さなボード: 使った分だけメモリを使う
+
+スケッチが呼ばない機能は、リンカが落とします。CH32V203RB（フラッシュ 128KB、RAM 64KB）で測った値です。コアのイーサネットと TCP だけで、フラッシュを 43KB 使います。
+
+| スケッチが使うもの | フラッシュ | 増える分 |
+|---|---|---|
+| `SandboxKitSender`: 値を送るだけ | 48KB | 6KB |
+| `SandboxKitDevice` と `send()` | 58KB | 15KB |
+| さらに `onDesired()` と `report()`（ここで ArduinoJson が入る） | 65KB | 22KB |
+
+メモリの上限は、ビルド全体に効く形（`build_opt.h`、`build_flags`）で決めます。`SANDBOX_KIT_MAX_ANSWER`（応答の最大の長さ。16384、小さなボードでは 4096）と、`SANDBOX_KIT_BATCH_BYTES`（1回に送るレコードの量。6000 か 1500）です。
+
+**CH32V**（[ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36）: CH32V203RB・V307・V407 で、`http://` を使って動かしました。サンプルは **LampEthernet** です。ESP32 と違うのは2つです。ArduinoJson のために `build_opt.h` に `-DARDUINOJSON_ENABLE_STD_STREAM=0` が要ることと、デバイストークンの保存先をスケッチから渡すこと（`setTokenStore()`。フラッシュの場所を、スケッチが確保する決まりのため）です。どちらもサンプルに入っています。
+
 ## http:// と https://
 
 - `WiFiClient` と `http://`: 軽い。秘密でない値ならこれで十分。途中の誰でも、値もトークンも読める。
@@ -75,6 +89,7 @@ void loop() {
 | `flush(timeoutMs)` | 全部送り終わるまで待つ。ディープスリープの前に使う |
 | `setHardwareId`、`setHardware`、`setFirmwareVersion` | ESP32 では、決めなければ MAC アドレスとチップの名前 |
 | `setDeviceToken`、`setProvisioningToken`、`setTokenStore` | 認証 |
+| `SandboxKitSender`: `begin(url)`、`send(channel, field, value)`、`loop()`、`status()`、`setKey(key)` | レコードを1つずつ送るだけ |
 | `setWait`、`setBatchMs`、`setMaxRecords` | 待ち受け（オン）、1回にまとめる間隔（1000ミリ秒）、つながらないあいだにためる数（100） |
 
 ## テスト

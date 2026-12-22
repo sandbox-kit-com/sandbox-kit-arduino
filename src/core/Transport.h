@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <Client.h>
 
+#include "Json.h"
+
 /// Sends one HTTP request at a time without holding up loop(). Replaced in the tests.
 class SandboxKitTransport {
 public:
@@ -33,7 +35,7 @@ public:
   State poll() override;
   void cut() override;
 
-  size_t maxAnswer = 16384;  ///< Longer answers fail instead of using up the memory.
+  size_t maxAnswer = SANDBOX_KIT_MAX_ANSWER;  ///< Longer answers fail instead of using up the memory.
 
 private:
   enum Part : uint8_t { STATUS, HEADERS, BODY, CHUNK_SIZE, CHUNK, CHUNK_END, TRAILER };

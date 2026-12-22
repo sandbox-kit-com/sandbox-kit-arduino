@@ -11,12 +11,13 @@ namespace {
 constexpr int WAIT_S = 25;
 constexpr uint32_t TIMEOUT_MS = 15000;
 constexpr int64_t SLOW_MS = 300000;
-constexpr size_t BATCH_BYTES = 6000;  // records in one request, so that the body fits in memory
 constexpr size_t LINES_AT_ONCE = 20;
 
 uint32_t systemRandom() {
 #if defined(ARDUINO_ARCH_ESP32)
   return esp_random();
+#elif defined(ARDUINO_ARCH_CH32RV)
+  return ch32rv_random();
 #else
   return ((uint32_t)random(0x10000) << 16 | (uint32_t)random(0x10000)) ^ (uint32_t)micros();
 #endif
@@ -25,33 +26,19 @@ uint32_t systemRandom() {
 uint32_t systemMillis() { return millis(); }
 
 /// "2026-12-18T09:10:00.000Z" as epoch milliseconds; 0 when it is not one.
-int64_t epochOf(const char *iso) {
-  int y, mo, d, h, mi, s;
-  if (iso == nullptr || sscanf(iso, "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) != 6) return 0;
+int64_t epochOf(const String &iso) {
+  int part[6] = {0, 0, 0, 0, 0, 0}, n = 0;
+  for (unsigned int i = 0; i < iso.length() && n < 6; i++) {
+    const char c = iso.charAt(i);
+    if (c >= '0' && c <= '9') part[n] = part[n] * 10 + (c - '0');
+    else n++;
+  }
+  if (n < 6) return 0;
   // Days from civil (proleptic Gregorian).
-  y -= mo <= 2;
+  const int mo = part[1], y = part[0] - (mo <= 2);
   const int era = y / 400, yoe = y - era * 400;
-  const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return ((int64_t)(era * 146097 + doe - 719468) * 86400 + h * 3600 + mi * 60 + s) * 1000;
-}
-
-String quoted(const String &text) {
-  JsonDocument d;
-  d.set(text);
-  String out;
-  serializeJson(d, out);
-  return out;
-}
-
-String number(int64_t n) {
-  char buffer[24];
-  char *p = buffer + sizeof(buffer);
-  *--p = 0;
-  const bool minus = n < 0;
-  uint64_t u = minus ? (uint64_t)-n : (uint64_t)n;
-  do { *--p = (char)('0' + u % 10); u /= 10; } while (u);
-  if (minus) *--p = '-';
-  return String(p);
+  const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + part[2] - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return ((int64_t)(era * 146097 + doe - 719468) * 86400 + part[3] * 3600 + part[4] * 60 + part[5]) * 1000;
 }
 
 #if defined(ARDUINO_ARCH_ESP32)
@@ -85,7 +72,43 @@ PreferencesStore preferencesStore;
 
 SandboxKitDevice::SandboxKitDevice(Client &client) : _http(new SandboxKitHttp(client)), _transport(_http) {}
 SandboxKitDevice::SandboxKitDevice(SandboxKitTransport &transport) : _transport(&transport) {}
-SandboxKitDevice::~SandboxKitDevice() { delete _http; }
+SandboxKitDevice::~SandboxKitDevice() {
+  stop();
+  while (_items) { Item *i = _items; _items = i->next; delete i; }
+  while (_handlers) { Handler *h = _handlers; _handlers = h->next; delete h; }
+  delete _http;
+}
+
+/// Adds a handler at the end: they are told in the order they were registered.
+void SandboxKitDevice::on(Handler *handler) {
+  Handler **p = &_handlers;
+  while (*p) p = &(*p)->next;
+  *p = handler;
+}
+
+bool SandboxKitDevice::tell(News news, SandboxKitJson json, const String &text, int64_t number, const String &more) {
+  bool told = false;
+  for (Handler *h = _handlers; h; h = h->next) {
+    if (h->news != news) continue;
+    h->tell(*this, json, text, number, more);
+    told = true;
+    if (news == COMMANDS) break;  // the first one gives them out to all of them
+  }
+  return told;
+}
+
+/// Each command to the first handler that takes it. Handed over again after a lost answer, a
+/// command the device had already is left out: each runs once.
+void SandboxKitDevice::giveOut(Handler *first, SandboxKitJson commands, int64_t had) {
+  SandboxKitJson c;
+  while (commands.next(c)) {
+    if (c["id"].number() <= had) continue;
+    // Those with a name first, whatever the order they were registered in.
+    for (Handler *h = first; h; h = h->next) {
+      if (h->news == COMMANDS && h->command(*this, c)) break;
+    }
+  }
+}
 
 int64_t SandboxKitDevice::now() {
   const uint32_t t = _millis ? _millis() : systemMillis();
@@ -99,7 +122,7 @@ int64_t SandboxKitDevice::epochMs() { return _hasOffset ? now() + _offset : 0; }
 void SandboxKitDevice::setDeviceToken(const String &token) {
   _deviceToken = token;
   if (!_running) return;
-  if (_store && !_store->save(_workspace, token) && _onError) _onError({0, "store", "the device token could not be saved"});
+  if (_store && !_store->save(_workspace, token)) tell(ERROR, {}, "store", 0, "the device token could not be saved");
   _temporary = String();
   _helloKey = String();
   _nextAt = _notBefore = now();
@@ -132,11 +155,10 @@ bool SandboxKitDevice::begin(const String &url) {
   }
   if (_keyBase.length() == 0) {
     uint32_t (*next)() = _random ? _random : systemRandom;
-    // Not String(n, 36): the ESP32 core gives an empty string for that base.
-    char text[9];
+    static const char hex[] = "0123456789abcdef";
     for (int i = 0; i < 4; i++) {
-      snprintf(text, sizeof(text), "%08lx", (unsigned long)next());
-      _keyBase += text;
+      uint32_t r = next();
+      for (int k = 0; k < 8; k++, r >>= 4) _keyBase += hex[r & 15];
     }
   }
   _running = true;
@@ -162,54 +184,35 @@ bool SandboxKitDevice::flush(uint32_t timeoutMs) {
 
 // ---- Queueing --------------------------------------------------------------------------------
 
-void SandboxKitDevice::send(const char *channel, JsonObjectConst record) {
-  Record r{String(channel), now(), String(), !record["time"].isNull()};
-  serializeJson(record, r.json);
-  if (r.json.length() < 3) return;  // nothing in it
-  _records.push_back(std::move(r));
-  if (_records.size() > _maxRecords) {
-    _records.pop_front();
-    if (_onDropped) _onDropped(1, "too_many");
+void SandboxKitDevice::add(Section section, const char *key, const String &json, bool timed) {
+  Item **p = &_items;
+  while (*p) {
+    // A newer value of the same key replaces the older one.
+    if ((section == REPORTED || section == INFO || section == ACTIVE) && (*p)->section == section && (*p)->key == key) {
+      Item *old = *p;
+      *p = old->next;
+      delete old;
+      continue;
+    }
+    p = &(*p)->next;
+  }
+  *p = new Item{nullptr, section, timed, false, now(), String(key), json};
+  if (section != RECORDS || ++_records <= _maxRecords) return;
+  for (p = &_items; *p; p = &(*p)->next) {
+    if ((*p)->section != RECORDS) continue;
+    Item *old = *p;
+    *p = old->next;
+    delete old;
+    _records--;
+    tell(DROPPED, {}, "too_many", 1);
+    return;
   }
 }
 
-void SandboxKitDevice::report(JsonObjectConst state) {
-  for (JsonPairConst p : state) _reported[p.key()] = p.value();
-  _hasReported = true;
-}
-
-void SandboxKitDevice::event(const char *type, JsonObjectConst data, const char *level) {
-  JsonDocument d;
-  d["type"] = type;
-  d["level"] = level;
-  if (!data.isNull()) d["data"] = data;
-  String line;
-  serializeJson(d, line);
-  _events.push_back(line);
-}
-
-void SandboxKitDevice::log(const String &message, const char *level) {
-  _logs.push_back("{\"level\":" + quoted(level) + ",\"message\":" + quoted(message) + "}");
-}
-
-void SandboxKitDevice::result(const String &id, bool done, JsonObjectConst result) {
-  String line = "{\"id\":" + quoted(id) + ",\"status\":\"" + (done ? "done" : "failed") + "\"";
-  if (!result.isNull()) {
-    String json;
-    serializeJson(result, json);
-    line += ",\"result\":" + json;
-  }
-  _results.push_back(line + "}");
-}
-
-void SandboxKitDevice::firmwareStatus(const char *status, const char *version, const char *message) {
-  String line = "{\"status\":" + quoted(status) + ",\"version\":" + quoted(version);
-  if (message) line += ",\"message\":" + quoted(message);
-  _firmware.push_back(line + "}");
-}
-
-bool SandboxKitDevice::hasUploads() const {
-  return _hasBatch || _hasReported || _hasInfo || _active || !_records.empty() || !_logs.empty() || !_events.empty() || !_results.empty() || !_firmware.empty();
+void SandboxKitDevice::resultJson(const String &id, bool done, const String &json) {
+  String line = "{" + member("id", id) + "," + member("status", done ? "done" : "failed");
+  if (json.length()) line += ",\"result\":" + json;
+  add(RESULTS, "", line + "}");
 }
 
 int64_t SandboxKitDevice::uploadAt() const {
@@ -259,20 +262,20 @@ void SandboxKitDevice::turn() {
 String SandboxKitDevice::have() const {
   if (_haveDesired < 0 && _haveConfig < 0 && _haveCommands < 0) return String();
   String s = "\"have\":{";
-  if (_haveDesired >= 0) s += "\"desired\":" + number(_haveDesired) + ",";
-  if (_haveConfig >= 0) s += "\"config\":" + number(_haveConfig) + ",";
-  if (_haveCommands >= 0) s += "\"commands\":" + number(_haveCommands) + ",";
+  if (_haveDesired >= 0) s += "\"desired\":" + sandboxKitJson(_haveDesired) + ",";
+  if (_haveConfig >= 0) s += "\"config\":" + sandboxKitJson(_haveConfig) + ",";
+  if (_haveCommands >= 0) s += "\"commands\":" + sandboxKitJson(_haveCommands) + ",";
   s.setCharAt(s.length() - 1, '}');
   return s;
 }
 
-String SandboxKitDevice::nextKey() { return _keyBase + "-" + String((unsigned long)++_keys); }
+String SandboxKitDevice::nextKey() { return _keyBase + "-" + sandboxKitJson(++_keys); }
 
 void SandboxKitDevice::sayHello() {
-  String body = "{\"hardware_id\":" + quoted(_hardwareId);
-  if (_hardware.length()) body += ",\"hardware\":" + quoted(_hardware);
-  if (_firmwareVersion.length()) body += ",\"firmware_version\":" + quoted(_firmwareVersion);
-  if (_deviceToken.length() == 0 && _provisioningToken.length()) body += ",\"provisioning_token\":" + quoted(_provisioningToken);
+  String body = "{" + member("hardware_id", _hardwareId);
+  if (_hardware.length()) body += "," + member("hardware", _hardware);
+  if (_firmwareVersion.length()) body += "," + member("firmware_version", _firmwareVersion);
+  if (_deviceToken.length() == 0 && _provisioningToken.length()) body += "," + member("provisioning_token", _provisioningToken);
   const String h = have();
   if (h.length()) body += "," + h;
   body += "}";
@@ -288,7 +291,7 @@ void SandboxKitDevice::sync(bool wait) {
   if (!_hasBatch && hasUploads()) takeBatch();
   String body = "{" + (_hasBatch ? _batch : String());
   // Uploads never wait: a wait that is cut then has nothing that could have been taken or not.
-  if (wait && !_hasBatch) body += "\"can_wait\":" + String(WAIT_S);
+  if (wait && !_hasBatch) body += "\"can_wait\":" + sandboxKitJson(WAIT_S);
   const String h = have();
   if (h.length()) {
     if (body.length() > 1) body += ",";
@@ -300,82 +303,65 @@ void SandboxKitDevice::sync(bool wait) {
   if (!_transport->post("/sync", body, _temporary, _hasBatch ? _batchKey : String())) failed(0, "network", "could not connect", -1);
 }
 
-void SandboxKitDevice::append(String &body, const char *name, std::vector<String> &lines) {
-  if (lines.empty()) return;
-  if (body.length()) body += ",";
-  body += "\"";
-  body += name;
-  body += "\":[";
-  const size_t n = lines.size() < LINES_AT_ONCE ? lines.size() : LINES_AT_ONCE;
-  for (size_t i = 0; i < n; i++) {
-    if (i) body += ",";
-    body += lines[i];
-  }
-  lines.erase(lines.begin(), lines.begin() + n);
-  body += "]";
-  _batchCount += n;
-}
-
 /// Moves what is queued into one request.
 void SandboxKitDevice::takeBatch() {
-  String body;
-  _batchCount = 0;
-  if (!_records.empty()) {
-    // How many go now, in order; then channel by channel, as the request groups them.
-    size_t n = 0, bytes = 0;
-    while (n < _records.size() && (n == 0 || bytes + _records[n].json.length() < BATCH_BYTES)) bytes += _records[n++].json.length() + 24;
-    body.reserve(bytes + 256);
-    body += "\"records\":{";
-    std::vector<bool> done(n, false);
-    for (size_t i = 0; i < n; i++) {
-      if (done[i]) continue;
-      if (i) body += ",";
-      body += quoted(_records[i].channel) + ":[";
-      for (size_t k = i; k < n; k++) {
-        if (done[k] || _records[k].channel != _records[i].channel) continue;
-        if (k != i) body += ",";
-        const Record &r = _records[k];
-        if (r.timed || !_hasOffset) {
-          body += r.json;
-        } else {
-          body += r.json.substring(0, r.json.length() - 1);
-          body += ",\"time\":";
-          body += number(r.at + _offset);
-          body += "}";
-        }
-        done[k] = true;
-      }
-      body += "]";
-    }
-    body += "}";
-    _records.erase(_records.begin(), _records.begin() + n);
-    _batchCount += n;
-  }
-  auto object = [&body](const char *name, JsonDocument &d, bool &has) {
-    if (!has) return;
-    if (body.length()) body += ",";
-    String json;
-    serializeJson(d, json);
-    body += String("\"") + name + "\":" + (d.isNull() ? String("{}") : json);
-    d.clear();
-    has = false;
+  static const struct { const char *name, *open, *close; uint8_t most; } FORM[SECTIONS] = {
+    {"records", "{", "}", 255},          {"reported", "{", "}", 255},        {"info", "{", "}", 255},
+    {"logs", "[", "]", LINES_AT_ONCE},   {"events", "[", "]", LINES_AT_ONCE}, {"results", "[", "]", LINES_AT_ONCE},
+    {"firmware_status", "", "", 1},      {"active", "", "", 1},
   };
-  object("reported", _reported, _hasReported);
-  object("info", _info, _hasInfo);
-  append(body, "logs", _logs);
-  append(body, "events", _events);
-  append(body, "results", _results);
-  if (!_firmware.empty()) {
-    if (body.length()) body += ",";
-    body += "\"firmware_status\":" + _firmware.front();
-    _firmware.erase(_firmware.begin());
+  _batch = String();
+  _batchCount = 0;
+  for (uint8_t section = 0; section < SECTIONS; section++) {
+    // How many go now, in their order...
+    size_t left = 0, bytes = 0;
+    for (Item *i = _items; i && left < FORM[section].most && bytes < SANDBOX_KIT_BATCH_BYTES; i = i->next) {
+      if (i->section != section) continue;
+      i->now = true;
+      left++;
+      bytes += i->json.length() + 24;
+    }
+    if (left == 0) continue;
+    if (section == RECORDS || section == LOGS || section == EVENTS || section == RESULTS) _batchCount += left;
+    if (_batch.length()) _batch += ",";
+    _batch += "\"";
+    _batch += FORM[section].name;
+    _batch += "\":";
+    _batch += FORM[section].open;
+    // ... then channel by channel for records, as the request groups them; one round for the others.
+    bool firstRound = true;
+    while (left > 0) {
+      String channel;
+      bool first = true;
+      for (Item **p = &_items; *p;) {
+        Item *i = *p;
+        if (!i->now || (section == RECORDS && !first && i->key != channel)) {
+          p = &i->next;
+          continue;
+        }
+        if (first && section == RECORDS) {
+          channel = i->key;
+          if (!firstRound) _batch += ",";
+          _batch += sandboxKitJson(channel) + ":[";
+        }
+        if (!first) _batch += ",";
+        first = false;
+        if (section == RECORDS && !i->timed && _hasOffset) {
+          _batch += i->json.substring(0, i->json.length() - 1);
+          _batch += ",\"time\":" + sandboxKitJson(i->at + _offset) + "}";
+        } else {
+          _batch += i->json;
+        }
+        *p = i->next;
+        delete i;
+        left--;
+        if (section == RECORDS) _records--;
+      }
+      if (section == RECORDS) _batch += "]";
+      firstRound = false;
+    }
+    _batch += FORM[section].close;
   }
-  if (_active) {
-    if (body.length()) body += ",";
-    body += "\"active\":true";
-    _active = false;
-  }
-  _batch = body;
   _batchKey = nextKey();
   _hasBatch = true;
 }
@@ -383,15 +369,17 @@ void SandboxKitDevice::takeBatch() {
 // ---- Answers ---------------------------------------------------------------------------------
 
 void SandboxKitDevice::answered() {
-  JsonDocument d;
   const int status = _transport->status;
-  const bool json = !deserializeJson(d, _transport->answer) && d.is<JsonObjectConst>();
+  const String answer = std::move(_transport->answer);
   _transport->answer = String();
-  JsonObjectConst j = d.as<JsonObjectConst>();
-  if (status < 200 || status >= 300 || !json) {
+  SandboxKitJson j;
+  j.at = answer.c_str();
+  j.length = answer.length();
+  const bool good = status >= 200 && status < 300;
+  if (!good || !j["ok"]) {
     // A success that is not JSON did not come from the API (a captive portal, a proxy).
-    const char *code = j["error"], *message = j["message"];
-    failed(status >= 200 && status < 300 ? 0 : status, code ? code : "not_json", message ? String(message) : "HTTP " + String(status), _transport->retryAfter);
+    const String code = j["error"].text(), message = j["message"].text();
+    failed(good ? 0 : status, code.length() ? code : String("not_json"), message, _transport->retryAfter);
     return;
   }
   const Phase phase = _phase;
@@ -410,80 +398,63 @@ void SandboxKitDevice::answered() {
   take(j, phase == WAITING);
 }
 
-void SandboxKitDevice::helloAnswered(JsonObjectConst j) {
+void SandboxKitDevice::helloAnswered(SandboxKitJson j) {
   const int64_t t = now();
   _helloKey = String();
-  _temporary = j["temporary_token"].as<String>();
-  _name = j["device"].as<String>();
-  _authentication = j["authentication"].as<String>();
-  const int64_t epoch = j["epoch_ms"] | (int64_t)0;
+  _temporary = j["temporary_token"].text();
+  _name = j["device"].text();
+  _authentication = j["authentication"].text();
+  const int64_t epoch = j["epoch_ms"].number();
   if (epoch > 0) {
     _offset = epoch - (_startedAt + t) / 2;
     _hasOffset = true;
   }
-  const int64_t ends = epochOf(j["expires"]) - epoch;
+  const int64_t ends = epochOf(j["expires"].text()) - epoch;
   _temporaryEndsAt = epoch > 0 && ends > 0 ? t + (ends > 30000 ? ends - 15000 : ends / 2) : INT64_MAX;
   bool again = false;
-  const char *token = j["device_token"];
-  if (token) {
+  const String token = j["device_token"].text();
+  if (token.length()) {
     // Saved first, used after: saying hello with it tells the server it was kept.
     if (_store && !_store->save(_workspace, token)) {
-      if (_onError) _onError({0, "store", "the device token could not be saved"});
+      tell(ERROR, {}, "store", 0, "the device token could not be saved");
     } else {
       _deviceToken = token;
       _temporary = String();
       again = true;
-      if (_onDeviceToken) _onDeviceToken(_deviceToken);
+      tell(TOKEN, {}, token);
     }
   }
-  if (_onHello) _onHello(_name);
+  tell(SAID_HELLO, {}, _name);
   take(j, false);
   if (again) _nextAt = t;
 }
 
 /// What came down, and when to come back.
-void SandboxKitDevice::take(JsonObjectConst j, bool waited) {
+void SandboxKitDevice::take(SandboxKitJson j, bool waited) {
   const int64_t t = now();
-  JsonObjectConst desired = j["desired"], config = j["config"];
-  JsonArrayConst commands = j["commands"];
-  const char *load = j["load"];
-  const bool active = !j["active_until"].isNull() || (j["always_active"] | false);
+  const SandboxKitJson desired = j["desired"], config = j["config"], commands = j["commands"], load = j["load"];
+  SandboxKitJson first;
+  const bool active = j["active_until"] || j["always_active"].is("true");
   // Active: wait for the next instruction at once. "load" says the server takes no waits now.
-  int64_t delay = active && !waited && _wait && !load ? 0 : jitter((int64_t)(j["next_sync"] | 60) * 1000);
-  if (waited && delay == 0 && desired.isNull() && config.isNull() && commands.size() == 0) delay = 250;
+  int64_t delay = active && !waited && _wait && !load ? 0 : jitter(j["next_sync"].number(60) * 1000);
+  if (waited && delay == 0 && !desired && !config && !commands.next(first)) delay = 250;
   _nextAt = t + delay;
   // A busy server stretches the interval; uploads keep to it too, and go up together then.
-  if (load && (!strcmp(load, "busy") || !strcmp(load, "overloaded"))) _notBefore = _nextAt;
+  if (load.is("\"busy\"") || load.is("\"overloaded\"")) _notBefore = _nextAt;
 
-  if (!desired.isNull()) {
-    _haveDesired = desired["version"] | (int64_t)0;
-    if (_onDesired) _onDesired(desired["value"]);
+  if (desired) {
+    _haveDesired = desired["version"].number();
+    tell(DESIRED, desired["value"]);
   }
-  if (!config.isNull()) {
-    _haveConfig = config["version"] | (int64_t)0;
-    if (_onConfig) _onConfig(config["value"]);
+  if (config) {
+    _haveConfig = config["version"].number();
+    tell(CONFIG, config["value"]);
   }
-  const int64_t got = _haveCommands;
-  const int64_t last = j["last_command"] | (int64_t)-1;
-  if (last > _haveCommands) _haveCommands = last;
-  // Handed over again after a lost answer: each command runs once.
-  for (JsonObjectConst c : commands) {
-    if (atoll(c["id"] | "0") > got) command(c);
-  }
-  JsonObjectConst firmware = j["firmware"];
-  if (!firmware.isNull() && _onFirmware) _onFirmware(firmware["firmware"].is<JsonObjectConst>() ? firmware["firmware"].as<JsonObjectConst>() : firmware);
-}
-
-void SandboxKitDevice::command(JsonObjectConst c) {
-  const String id = c["id"].as<String>(), name = c["name"].as<String>();
-  for (auto &h : _handlers) {
-    if (h.first != name) continue;
-    JsonDocument out;
-    const bool done = h.second(c["args"], out.to<JsonObject>());
-    if (c["needs_result"] | true) result(id, done, out.as<JsonObjectConst>());
-    return;
-  }
-  if (_onCommand) _onCommand(id, name, c["args"]);
+  const int64_t had = _haveCommands, last = j["last_command"].number(-1);
+  if (last > had) _haveCommands = last;
+  tell(COMMANDS, commands, String(), had);
+  const SandboxKitJson firmware = j["firmware"], inner = firmware["firmware"];
+  if (firmware) tell(FIRMWARE_NEWS, inner.isObject() ? inner : firmware);
 }
 
 /// What to do after a failure. Nothing queued is lost, except what the server refuses for good.
@@ -517,12 +488,12 @@ void SandboxKitDevice::failed(int status, const String &code, const String &mess
     if (_hasBatch) {
       _hasBatch = false;
       _batch = String();
-      if (_onDropped) _onDropped(_batchCount, code);
+      tell(DROPPED, {}, code, (int64_t)_batchCount);
     }
     _helloKey = String();
     _notBefore = t + backoff();
   }
-  if (_onError) _onError({status, code, message});
+  tell(ERROR, {}, code, status, message);
 }
 
 /// 1 s, 2 s, 4 s ... up to 5 minutes, spread so that many devices do not come back together.

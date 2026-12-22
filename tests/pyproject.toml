@@ -9,5 +9,11 @@ dependencies = [
     "pytest-embedded-arduino-cli>=1.10",
 ]
 
+[project.optional-dependencies]
+oep = [
+    "oep-client-python[pytest]==0.0.68",
+    "pytest-embedded-arduino-cli-ch32rv==0.0.10",
+]
+
 [tool.pytest.ini_options]
 filterwarnings = ["ignore:record_xml_attribute is an experimental feature:pytest.PytestExperimentalApiWarning"]

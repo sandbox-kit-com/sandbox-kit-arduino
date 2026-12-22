@@ -11,5 +11,8 @@ jobs:
       - name: Shared scenarios and HTTP, on the PC
         run: uv run pytest scenarios http
         working-directory: tests
-      - name: The example for ESP32
-        run: arduino-cli compile --profile esp32 examples/Lamp
+      - name: The examples
+        run: |
+          arduino-cli compile --profile esp32 examples/Lamp
+          arduino-cli compile --profile esp32 examples/SendOnly
+          arduino-cli compile --profile ch32v307 examples/LampEthernet

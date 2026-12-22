@@ -29,7 +29,10 @@ def until(what, check, seconds=20):
 
 
 @pytest.mark.parametrize("scheme", ["http", "https"])
-def test_board(dut, scheme):
+def test_board(dut, scheme, request):
+    esp32 = "esp32" in str(request.config.getoption("--profile"))
+    if scheme == "https" and not esp32:
+        pytest.skip("https:// is tried on ESP32")
     workspace = call("POST", "/_console/workspaces", {"name": "board test"})["workspace"]["id"]
     console, api = f"/_console/w/{workspace}", f"/v1/w/{workspace}"
     call("POST", console + "/channels", {"name": "room"})
