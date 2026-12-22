@@ -15,4 +15,5 @@ jobs:
         run: |
           arduino-cli compile --profile esp32 examples/Lamp
           arduino-cli compile --profile esp32 examples/SendOnly
+          arduino-cli compile --profile esp32 examples/DeviceTest
           arduino-cli compile --profile ch32v307 examples/LampEthernet

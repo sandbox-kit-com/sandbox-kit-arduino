@@ -1,0 +1,5 @@
+# From the environment (.env) into the sketch, as #define. The API key is not here: the board needs none.
+[defines]
+TEST_WIFI_SSID = "WIFI_SSID"
+TEST_WIFI_PASSWORD = "WIFI_PASSWORD"
+IOT_URL = "WORKSPACE"

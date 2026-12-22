@@ -68,6 +68,8 @@ What a sketch does not call is left out by the linker. On a CH32V203RB (128 KB f
 
 Limits of memory, set for the whole build (`build_opt.h`, `build_flags`): `SANDBOX_KIT_MAX_ANSWER` (the longest answer; 16384, or 4096 on small boards) and `SANDBOX_KIT_BATCH_BYTES` (records in one request; 6000 or 1500).
 
+**Testing a board**: the example **DeviceTest** writes a sketch to an ESP32 and checks with pytest what it did ([guide](https://iot.sandbox-kit.com/docs/test.html)).
+
 **CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. One thing differs from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h` (the example has it).
 
 **What differs from board to board** — the hardware ID, the model, random numbers and where the device token is kept — is in the library (`src/platform/`), not in your sketch. ESP32 keeps the token in Preferences, CH32V at the end of its flash. A sketch without a device reserves nothing. On other boards, give your own place with `setTokenStore()`.

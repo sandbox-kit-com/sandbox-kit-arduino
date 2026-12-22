@@ -68,6 +68,8 @@ void loop() {
 
 メモリの上限は、ビルド全体に効く形（`build_opt.h`、`build_flags`）で決めます。`SANDBOX_KIT_MAX_ANSWER`（応答の最大の長さ。16384、小さなボードでは 4096）と、`SANDBOX_KIT_BATCH_BYTES`（1回に送るレコードの量。6000 か 1500）です。
 
+**実機のテスト**: サンプル **DeviceTest** は、ESP32 にスケッチを書き込み、その動きを pytest で確かめます（[ガイド](https://iot.sandbox-kit.com/docs/test.html)）。
+
 **CH32V**（[ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36）: CH32V203RB・V307・V407 で、`http://` を使って動かしました。サンプルは **LampEthernet** です。ESP32 と違うのは、ArduinoJson のために `build_opt.h` に `-DARDUINOJSON_ENABLE_STD_STREAM=0` が要ることだけです（サンプルに入っています）。
 
 **ボードごとに違うこと**（端末の ID、機種の名前、乱数、デバイストークンの保存先）は、スケッチではなくライブラリ（`src/platform/`）が受け持ちます。トークンは、ESP32 では Preferences、CH32V ではフラッシュの終わりに残します。デバイスを使わないスケッチは、場所を取りません。ほかのボードでは、`setTokenStore()` で保存先を渡してください。
