@@ -1,0 +1,53 @@
+#pragma once
+
+#include <Arduino.h>
+#include <Client.h>
+
+/// Sends one HTTP request at a time without holding up loop(). Replaced in the tests.
+class SandboxKitTransport {
+public:
+  enum State : uint8_t { IDLE, BUSY, DONE, FAILED };
+
+  virtual ~SandboxKitTransport() {}
+  /// Starts a POST of JSON. False when the server could not be reached.
+  virtual bool post(const String &path, const String &body, const String &token, const String &key) = 0;
+  /// Goes on with what has arrived so far, and returns at once.
+  virtual State poll() = 0;
+  /// Gives up the request on its way.
+  virtual void cut() = 0;
+
+  int status = 0;        ///< Of the answer, when DONE.
+  String answer;         ///< The answer's body, when DONE.
+  long retryAfter = -1;  ///< Retry-After in seconds, or -1.
+};
+
+/// HTTP/1.1 over any Arduino Client. Connecting (and the TLS handshake) blocks, as the Client
+/// does; waiting for the answer and reading it does not.
+class SandboxKitHttp : public SandboxKitTransport {
+public:
+  explicit SandboxKitHttp(Client &client) : _client(client) {}
+
+  /// "https://host[:port]/base". False when it is not a URL.
+  bool setUrl(const String &url);
+  bool post(const String &path, const String &body, const String &token, const String &key) override;
+  State poll() override;
+  void cut() override;
+
+  size_t maxAnswer = 16384;  ///< Longer answers fail instead of using up the memory.
+
+private:
+  enum Part : uint8_t { STATUS, HEADERS, BODY, CHUNK_SIZE, CHUNK, CHUNK_END, TRAILER };
+
+  bool transmit();
+  bool line();
+  State finish();
+  State fail();
+
+  Client &_client;
+  String _host, _base, _request, _line;
+  uint16_t _port = 80;
+  State _state = IDLE;
+  Part _part = STATUS;
+  long _left = -1;  ///< Bytes of the body (or chunk) to come; -1: until the connection closes.
+  bool _chunked = false, _keep = false, _reused = false;
+};

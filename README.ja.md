@@ -1,0 +1,84 @@
+# SandboxKit（Arduino）
+
+[English](README.md)
+
+[Sandbox Kit](https://sandbox-kit.com/)（クラウドのサービスを、無料・登録なしで試して学ぶ場所）のクライアントライブラリです。
+
+今入っているのは **`SandboxKitIoT.h`**、[IoT Sandbox Kit](https://iot.sandbox-kit.com/) のデバイスです。値を送ってグラフで見る、画面から LED を点ける、ボードにコマンドを送る、ができます。管理画面の仮想デバイスを動かしている JavaScript のライブラリも、同じ決まりで動きます。
+
+> 0.x のあいだは、名前が変わることがあります。Sandbox Kit は、保存も稼働も約束しません。仕事には使わないでください。
+
+対応するボードは ESP32 系（Arduino コア 3.x）です。[ArduinoJson](https://arduinojson.org/) 7 を使います。
+
+## 試す
+
+1. [iot.sandbox-kit.com](https://iot.sandbox-kit.com/) でワークスペースを作り、チャネル `room` を作成する。
+2. サンプルの **Lamp** を開き、Wi-Fi とワークスペースの ID を入れて書き込む。
+3. 「デバイス」にボードが出る。「ステート」のタブで `{"led": "on"}` を送信する。
+
+```cpp
+#include <WiFi.h>
+#include <SandboxKitIoT.h>
+
+WiFiClient client;
+SandboxKitDevice device(client);
+
+void setup() {
+  // 先に Wi-Fi につなぐ
+  device.onDesired([](JsonObjectConst state) {      // 画面で決めた、あるべき状態
+    const bool on = state["led"] == "on";
+    digitalWrite(LED_BUILTIN, on);
+    device.report("led", on ? "on" : "off");        // そうなったことを知らせる
+  });
+  device.begin("http://iot.sandbox-kit.com/v1/w/<ID>");
+}
+
+void loop() {
+  device.loop();
+  static uint32_t last = 0;
+  if (millis() - last >= 10000) {
+    last = millis();
+    device.send("room", "temperature", 25.3);
+  }
+}
+```
+
+## ライブラリが受け持つこと
+
+| 受け持つこと | 理由 |
+|---|---|
+| 名乗り（hello）と、一時トークンが切れたときの名乗り直し | 一時トークンは、わざと短くしてある。そのせいでレコードを失わない |
+| 同期の間隔 | サーバーが決める（`next_sync`）。混んでいるときは、全台をゆっくりにできる |
+| 誰かが操作しているあいだの待ち受け。**`loop()` は止めない** | 指示がすぐ届き、ボタンもセンサーも動き続ける。`HTTPClient` では、最大25秒 `loop()` が止まる |
+| 応答が届かなかったときの送り直し | 同じキーを付けて送る。レコードは二重にならず、コマンドは失われず、2回実行もしない |
+| 計測時刻 | `send()` した時刻を、サーバーの時計に直して付ける。つながらないあいだにためたものも同じ。NTP は要らない |
+| デバイストークンの保存（Preferences） | 先に保存し、それから使う。使ったことで、サーバーは保存できたとわかる |
+
+つなぐあいだだけは止まります（ネットワークのクライアントがそう作られているため）。`http://` なら一瞬、`https://` は TLS の握手で1秒くらいか、それ以上です。サーバーが許すあいだは、つないだままにして次の通信に使います。
+
+## http:// と https://
+
+- `WiFiClient` と `http://`: 軽い。秘密でない値ならこれで十分。途中の誰でも、値もトークンも読める。
+- `WiFiClientSecure` と `https://`: デバイストークンや、守りたいデータを送るときに使う。`client.setCACert(...)`（証明書は管理画面にある）なら、本物のサーバーかも確かめる。`client.setInsecure()` は、暗号にするだけで確かめない。
+
+## メソッド
+
+| | |
+|---|---|
+| `begin(url)`、`loop()`、`stop()` | 始める、続ける、止める |
+| `send(channel, field, value)`、`send(channel, doc)` | 1つの値、または JsonDocument でいくつかまとめて（前に測ったものなら `time` を付ける） |
+| `report(key, value)`、`report(object)` | 今の状態を知らせる |
+| `event(type, data, level)`、`log(message, level)`、`info(key, value)` | イベント、デバイスログ、情報と診断 |
+| `onDesired`、`onConfig`、`onFirmware` | 届いたもの |
+| `onCommand(name, handler)` | 結果を入れて、うまくいったかを返す |
+| `onHello`、`onDeviceToken`、`onError`、`onDropped` | 起きたこと |
+| `flush(timeoutMs)` | 全部送り終わるまで待つ。ディープスリープの前に使う |
+| `setHardwareId`、`setHardware`、`setFirmwareVersion` | ESP32 では、決めなければ MAC アドレスとチップの名前 |
+| `setDeviceToken`、`setProvisioningToken`、`setTokenStore` | 認証 |
+| `setWait`、`setBatchMs`、`setMaxRecords` | 待ち受け（オン）、1回にまとめる間隔（1000ミリ秒）、つながらないあいだにためる数（100） |
+
+## テスト
+
+`cd tests && uv run pytest` で、PC の上で動きます（[host-arduino-core](https://github.com/tanakamasayuki/host-arduino-core)、[pytest-embedded-arduino-cli](https://github.com/tanakamasayuki/pytest-embedded-arduino-cli)）。`tests/scenarios/iot.json` に、デバイスがすることを順に書いてあります。Sandbox Kit のどのクライアントライブラリも、同じファイルで確かめます。原本はサーバーのリポジトリにあるので、変えたいときは issue で知らせてください。
+
+MIT License

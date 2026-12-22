@@ -1,0 +1,84 @@
+# SandboxKit (Arduino)
+
+[日本語](README.ja.md)
+
+Client library for [Sandbox Kit](https://sandbox-kit.com/): a place to try and learn cloud services, free and with no sign-up.
+
+Now in it: **`SandboxKitIoT.h`**, a device of [IoT Sandbox Kit](https://iot.sandbox-kit.com/): send values and see them on a chart, turn an LED on from the screen, and give the board commands. The JavaScript library, which the virtual devices on the management screen run on, follows the same rules.
+
+> Version 0.x: names may still change. Sandbox Kit promises nothing about storage or availability; do not use it for work.
+
+Boards: ESP32 family (Arduino core 3.x). Needs [ArduinoJson](https://arduinojson.org/) 7.
+
+## Try it
+
+1. Create a workspace at [iot.sandbox-kit.com](https://iot.sandbox-kit.com/), and a channel `room`.
+2. Open the example **Lamp**, fill in your Wi-Fi and the workspace's ID, and upload.
+3. The board appears under Devices. Set `{"led": "on"}` in its State tab.
+
+```cpp
+#include <WiFi.h>
+#include <SandboxKitIoT.h>
+
+WiFiClient client;
+SandboxKitDevice device(client);
+
+void setup() {
+  // connect to Wi-Fi first
+  device.onDesired([](JsonObjectConst state) {      // the state asked for on the screen
+    const bool on = state["led"] == "on";
+    digitalWrite(LED_BUILTIN, on);
+    device.report("led", on ? "on" : "off");        // tell what it became
+  });
+  device.begin("http://iot.sandbox-kit.com/v1/w/<ID>");
+}
+
+void loop() {
+  device.loop();
+  static uint32_t last = 0;
+  if (millis() - last >= 10000) {
+    last = millis();
+    device.send("room", "temperature", 25.3);
+  }
+}
+```
+
+## What it does for you
+
+| It takes care of | Why |
+|---|---|
+| Saying hello, and again when the temporary token ends | Temporary tokens are short-lived on purpose; no record is lost over it |
+| The pace of syncing | The server decides it (`next_sync`), and can slow every device down when busy |
+| Waiting while someone operates the device, **without holding up `loop()`** | Instructions arrive at once, and buttons and sensors go on. `HTTPClient` would stop `loop()` for up to 25 seconds |
+| Sending again after a lost answer | The same key goes with it: records are not doubled, and a command neither gets lost nor runs twice |
+| Measured times | Records carry the time of `send()` in the server's clock, also when they were kept offline. No NTP needed |
+| Keeping the device token (Preferences) | Saved first, then used; that tells the server it was kept |
+
+Connecting still blocks, because the network client does: a moment for `http://`, about a second or more for the TLS handshake of `https://`. The connection is kept for the next request when the server allows it.
+
+## http:// or https://
+
+- `WiFiClient` with `http://`: light. Fine for values that are no secret; anyone on the way can read them, and the tokens too.
+- `WiFiClientSecure` with `https://`: use it with device tokens and data you want to protect. `client.setCACert(...)` (the certificate is on the management screen) also checks that it is the real server; `client.setInsecure()` encrypts without checking.
+
+## Methods
+
+| | |
+|---|---|
+| `begin(url)`, `loop()`, `stop()` | |
+| `send(channel, field, value)`, `send(channel, doc)` | One field, or a JsonDocument with several (add `time` when measured earlier) |
+| `report(key, value)`, `report(object)` | The state it is in now |
+| `event(type, data, level)`, `log(message, level)`, `info(key, value)` | |
+| `onDesired`, `onConfig`, `onFirmware` | What comes down |
+| `onCommand(name, handler)` | The handler fills in the result and returns whether it worked |
+| `onHello`, `onDeviceToken`, `onError`, `onDropped` | What happened |
+| `flush(timeoutMs)` | Until everything has gone up: before deep sleep |
+| `setHardwareId`, `setHardware`, `setFirmwareVersion` | ESP32: the MAC address and the chip unless set |
+| `setDeviceToken`, `setProvisioningToken`, `setTokenStore` | Authentication |
+| `setWait`, `setBatchMs`, `setMaxRecords` | Waiting (on), uploads in one request (1000 ms), records kept offline (100) |
+
+## Tests
+
+`cd tests && uv run pytest` runs on the PC ([host-arduino-core](https://github.com/tanakamasayuki/host-arduino-core), [pytest-embedded-arduino-cli](https://github.com/tanakamasayuki/pytest-embedded-arduino-cli)). `tests/scenarios/iot.json` says step by step what a device must do; every client library of Sandbox Kit plays the same file. It is copied from the server's repository, so propose changes in an issue.
+
+MIT License

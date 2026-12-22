@@ -1,0 +1,15 @@
+name: Test
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: astral-sh/setup-uv@v7
+      - name: Shared scenarios and HTTP, on the PC
+        run: uv run pytest scenarios http
+        working-directory: tests
+      - name: The example for ESP32
+        run: arduino-cli compile --profile esp32 examples/Lamp

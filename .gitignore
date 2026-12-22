@@ -1,0 +1,7 @@
+build/
+__pycache__/
+.venv/
+.pytest_cache/
+.pytest-results/
+tests/scenarios/scenarios.h
+tests/output/
