@@ -23,6 +23,14 @@ public:
   long retryAfter = -1;  ///< Retry-After in seconds, or -1.
 };
 
+/// Takes a long answer piece by piece, as it arrives.
+class SandboxKitSink {
+public:
+  virtual ~SandboxKitSink() {}
+  /// False gives up the request.
+  virtual bool take(const uint8_t *data, size_t length) = 0;
+};
+
 /// HTTP/1.1 over any Arduino Client. Connecting (and the TLS handshake) blocks, as the Client
 /// does; waiting for the answer and reading it does not.
 class SandboxKitHttp : public SandboxKitTransport {
@@ -32,6 +40,9 @@ public:
   /// "https://host[:port]/base". False when it is not a URL.
   bool setUrl(const String &url);
   bool post(const String &path, const String &body, const String &token, const String &key) override;
+  /// Starts a GET. The body of a 200 goes to the sink, a few KB at each poll(); other answers are
+  /// kept in `answer`.
+  bool get(const String &path, const String &token, SandboxKitSink &sink);
   State poll() override;
   void cut() override;
 
@@ -40,12 +51,14 @@ public:
 private:
   enum Part : uint8_t { STATUS, HEADERS, BODY, CHUNK_SIZE, CHUNK, CHUNK_END, TRAILER };
 
+  bool send(const char *method, const String &path, const String &body, const String &token, const String &key);
   bool transmit();
   bool line();
   State finish();
   State fail();
 
   Client &_client;
+  SandboxKitSink *_sink = nullptr;
   String _host, _base, _request, _line;
   uint16_t _port = 80;
   State _state = IDLE;

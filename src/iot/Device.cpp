@@ -115,6 +115,7 @@ bool SandboxKitDevice::begin(const String &url) {
 
 void SandboxKitDevice::stop() {
   if (inFlight()) _transport->cut();
+  if (_addon && _running) _addon->stop();
   _running = false;
   _phase = STOPPED;
 }
@@ -191,7 +192,8 @@ void SandboxKitDevice::loop() {
         }
     }
   }
-  if (_running && !inFlight()) turn();
+  // The addon goes first, also right after an answer: a wait begun now would hold it up.
+  if (_running && !inFlight() && !(_addon && _addon->loop())) turn();
 }
 
 void SandboxKitDevice::turn() {
@@ -202,7 +204,7 @@ void SandboxKitDevice::turn() {
   if (t < at || t < _notBefore) return;
   // A hello shortly before the temporary token ends saves a refused request.
   if (_temporary.length() == 0 || t >= _temporaryEndsAt) sayHello();
-  else sync(!uploads && _wait);
+  else sync(!uploads && _wait && !(_addon && _addon->hurry));
 }
 
 String SandboxKitDevice::have() const {
@@ -333,6 +335,7 @@ void SandboxKitDevice::answered() {
   _failures = 0;
   if (phase == HELLO) {
     helloAnswered(j);
+    if (_addon) _addon->answered(false);
     return;
   }
   _refusals = 0;
@@ -342,6 +345,7 @@ void SandboxKitDevice::answered() {
     _batch = String();
   }
   take(j, phase == WAITING);
+  if (_addon) _addon->answered(true);
 }
 
 void SandboxKitDevice::helloAnswered(SandboxKitJson j) {

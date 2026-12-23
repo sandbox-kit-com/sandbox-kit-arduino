@@ -68,6 +68,20 @@ void loop() {
 
 メモリの上限は、ビルド全体に効く形（`build_opt.h`、`build_flags`）で決めます。`SANDBOX_KIT_MAX_ANSWER`（応答の最大の長さ。16384、小さなボードでは 4096）と、`SANDBOX_KIT_BATCH_BYTES`（1回に送るレコードの量。6000 か 1500）です。
 
+**遠くからの更新（OTA、ESP32）**: サンプル **Ota** は、管理画面から配ったファームウェアに、自分を入れ替えます。
+
+```cpp
+#include <SandboxKitOta.h>                       // 使うスケッチだけが読み込む
+
+SandboxKitOta ota(device, "<「配布」の画面の公開鍵>");
+
+// setup() の中
+device.setFirmwareVersion("1.0.0");              // 毎回上げる
+ota.begin();                                     // device.begin() より先に
+```
+
+署名を確かめてから受け取り、今のものの隣に書いて、仮に起動します。サーバーと同期できたら本採用にして `done` を、落ちたり3分以内に同期できなかったりしたら、前のものに戻して `failed` と理由を報告します。配るファイルに、Wi-Fi のパスワードを入れないでください（ボードは、一度つないだ Wi-Fi を覚えています）。くわしくは[ガイド](https://iot.sandbox-kit.com/docs/ota.html)にあります。
+
 **実機のテスト**: サンプル **DeviceTest** は、ESP32 にスケッチを書き込み、その動きを pytest で確かめます（[ガイド](https://iot.sandbox-kit.com/docs/test.html)）。
 
 **CH32V**（[ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36）: CH32V203RB・V307・V407 で、`http://` を使って動かしました。サンプルは **LampEthernet** です。ESP32 と違うのは、ArduinoJson のために `build_opt.h` に `-DARDUINOJSON_ENABLE_STD_STREAM=0` が要ることだけです（サンプルに入っています）。
@@ -93,6 +107,7 @@ void loop() {
 | `flush(timeoutMs)` | 全部送り終わるまで待つ。ディープスリープの前に使う |
 | `setHardwareId`、`setHardware`、`setFirmwareVersion` | ESP32 と CH32V では、決めなくてもわかる |
 | `setDeviceToken`、`setProvisioningToken`、`setTokenStore` | 認証 |
+| `SandboxKitOta`: `begin()`、`onStart(f)`、`onProgress(f)`、`onRestart(f)`、`busy()`、`onTrial()` | 遠くからの更新。`onStart` で `false` を返すと、今は入れない。眠るデバイスは、`busy()` が `false` になってから眠る。`SANDBOX_KIT_TRIAL_MS`（180000）は、仮の起動の時間 |
 | `SandboxKitSender`: `begin(url)`、`send(channel, field, value)`、`loop()`、`status()`、`setKey(key)` | レコードを1つずつ送るだけ |
 | `setWait`、`setBatchMs`、`setMaxRecords` | 待ち受け（オン）、1回にまとめる間隔（1000ミリ秒）、つながらないあいだにためる数（100） |
 

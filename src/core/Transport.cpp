@@ -20,9 +20,19 @@ bool SandboxKitHttp::setUrl(const String &url) {
 }
 
 bool SandboxKitHttp::post(const String &path, const String &body, const String &token, const String &key) {
+  _sink = nullptr;
+  return send("POST ", path, body, token, key);
+}
+
+bool SandboxKitHttp::get(const String &path, const String &token, SandboxKitSink &sink) {
+  _sink = &sink;
+  return send("GET ", path, String(), token, String());
+}
+
+bool SandboxKitHttp::send(const char *method, const String &path, const String &body, const String &token, const String &key) {
   _request = String();
   _request.reserve(body.length() + token.length() + 260);
-  _request += "POST ";
+  _request += method;
   _request += _base;
   _request += path;
   _request += " HTTP/1.1\r\nHost: ";
@@ -97,6 +107,7 @@ bool SandboxKitHttp::line() {
 
 SandboxKitTransport::State SandboxKitHttp::poll() {
   if (_state != BUSY) return _state;
+  size_t given = 0;  // to the sink, in this call
   for (;;) {
     if (_part == BODY || _part == CHUNK) {
       uint8_t buffer[257];
@@ -105,6 +116,13 @@ SandboxKitTransport::State SandboxKitHttp::poll() {
         if (_left > 0 && (size_t)_left < want) want = (size_t)_left;
         const int n = _client.read(buffer, want);
         if (n <= 0) break;
+        if (_sink && status == 200) {
+          if (_left > 0) _left -= n;
+          if (!_sink->take(buffer, (size_t)n)) return fail();
+          given += (size_t)n;
+          if (given >= 4096 && _left != 0) return BUSY;  // the sketch has its turn
+          continue;
+        }
         if (answer.length() + (size_t)n > maxAnswer) return fail();
         buffer[n] = 0;  // JSON has no zero byte in it
         answer += (const char *)buffer;

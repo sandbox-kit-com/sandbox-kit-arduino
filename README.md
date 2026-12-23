@@ -68,6 +68,20 @@ What a sketch does not call is left out by the linker. On a CH32V203RB (128 KB f
 
 Limits of memory, set for the whole build (`build_opt.h`, `build_flags`): `SANDBOX_KIT_MAX_ANSWER` (the longest answer; 16384, or 4096 on small boards) and `SANDBOX_KIT_BATCH_BYTES` (records in one request; 6000 or 1500).
 
+**Remote updates (OTA, ESP32)**: the example **Ota** replaces itself with the firmware you deploy on the management screen.
+
+```cpp
+#include <SandboxKitOta.h>                       // only in a sketch that uses it
+
+SandboxKitOta ota(device, "<the public key on the Deployments screen>");
+
+// in setup()
+device.setFirmwareVersion("1.0.0");              // raise it every time
+ota.begin();                                     // before device.begin()
+```
+
+The signature is checked, then the firmware is written beside the running one and started on trial. Once it has synced with the server it is kept, and `done` is reported. When it crashes or does not sync in 3 minutes, the one before comes back and reports `failed` and why. Leave the Wi-Fi password out of the firmware you deploy (the board remembers the Wi-Fi it joined). More in the [guide](https://iot.sandbox-kit.com/docs/ota.html).
+
 **Testing a board**: the example **DeviceTest** writes a sketch to an ESP32 and checks with pytest what it did ([guide](https://iot.sandbox-kit.com/docs/test.html)).
 
 **CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. One thing differs from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h` (the example has it).
@@ -93,6 +107,7 @@ Limits of memory, set for the whole build (`build_opt.h`, `build_flags`): `SANDB
 | `flush(timeoutMs)` | Until everything has gone up: before deep sleep |
 | `setHardwareId`, `setHardware`, `setFirmwareVersion` | Known on ESP32 and CH32V unless set |
 | `setDeviceToken`, `setProvisioningToken`, `setTokenStore` | Authentication |
+| `SandboxKitOta`: `begin()`, `onStart(f)`, `onProgress(f)`, `onRestart(f)`, `busy()`, `onTrial()` | Remote updates. `onStart` returning `false` means not now; a device that sleeps waits until `busy()` is `false`. `SANDBOX_KIT_TRIAL_MS` (180000) is the time on trial |
 | `SandboxKitSender`: `begin(url)`, `send(channel, field, value)`, `loop()`, `status()`, `setKey(key)` | Only sends records; one at a time |
 | `setWait`, `setBatchMs`, `setMaxRecords` | Waiting (on), uploads in one request (1000 ms), records kept offline (100) |
 

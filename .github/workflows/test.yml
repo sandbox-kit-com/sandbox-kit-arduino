@@ -8,12 +8,13 @@ jobs:
       - uses: actions/checkout@v6
       - uses: arduino/setup-arduino-cli@v2
       - uses: astral-sh/setup-uv@v7
-      - name: Shared scenarios and HTTP, on the PC
-        run: uv run pytest scenarios http
+      - name: Shared scenarios, HTTP and OTA, on the PC
+        run: uv run pytest scenarios http ota
         working-directory: tests
       - name: The examples
         run: |
           arduino-cli compile --profile esp32 examples/Lamp
           arduino-cli compile --profile esp32 examples/SendOnly
           arduino-cli compile --profile esp32 examples/DeviceTest
+          arduino-cli compile --profile esp32 examples/Ota
           arduino-cli compile --profile ch32v307 examples/LampEthernet

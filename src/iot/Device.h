@@ -129,6 +129,18 @@ public:
   void setRandom(uint32_t (*next)()) { _random = next; }
 
 private:
+  friend class SandboxKitOta;
+  /// Something that works between the syncs, over the same connection (SandboxKitOta).
+  struct Addon {
+    virtual ~Addon() {}
+    /// Called whenever no request is on its way. True: it has the connection; the device waits.
+    virtual bool loop() = 0;
+    /// The server answered a hello, or a sync.
+    virtual void answered(bool sync) = 0;
+    virtual void stop() = 0;
+    bool hurry = false;  ///< Needs the answer of the next sync at once: do not wait for instructions.
+  };
+
   // ---- Handlers: a list of what the sketch registered ----
 
   enum News : uint8_t { DESIRED, CONFIG, FIRMWARE_NEWS, COMMANDS, SAID_HELLO, TOKEN, ERROR, DROPPED };
@@ -242,6 +254,7 @@ private:
   SandboxKitTransport *_transport;
   SandboxKitTokenStore *_store = nullptr;
   Handler *_handlers = nullptr;
+  Addon *_addon = nullptr;
   Item *_items = nullptr;
   size_t _records = 0;
   String _hardwareId, _hardware, _firmwareVersion, _provisioningToken, _workspace;
