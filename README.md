@@ -82,6 +82,22 @@ ota.begin();                                     // before device.begin()
 
 The signature is checked, then the firmware is written beside the running one and started on trial. Once it has synced with the server it is kept, and `done` is reported. When it crashes or does not sync in 3 minutes, the one before comes back and reports `failed` and why. Leave the Wi-Fi password out of the firmware you deploy (the board remembers the Wi-Fi it joined). More in the [guide](https://iot.sandbox-kit.com/docs/ota.html).
 
+**Files (ESP32)**: put and read what is larger than a value, such as photos or pictures for a screen (up to 256 KB each). The example **Camera** sends a photo on a command.
+
+```cpp
+#include <SandboxKitFiles.h>                     // only in a sketch that uses it
+
+SandboxKitFiles files(device);                   // with the device's temporary token: no API key
+
+files.put("cam1/latest.jpg", photo, length);     // the same name again makes a new version
+File f = LittleFS.open("/log.csv");
+files.put("cam1/log.csv", f);                    // read and sent 1 KB at a time: it need not fit in memory
+files.get("signage/menu.jpg", buffer, sizeof buffer, length);
+if (!files.get("note.txt", text)) Serial.println(files.error().message);
+```
+
+Each call returns when it is finished (usually about a second for a photo of 30 KB; without a connection it gives up after about a minute with `false`), and `loop()` stands still meanwhile. When an answer is lost it is sent again, without a second version. More in the [guide](https://iot.sandbox-kit.com/docs/files.html).
+
 **Testing a board**: the example **DeviceTest** writes a sketch to an ESP32 and checks with pytest what it did ([guide](https://iot.sandbox-kit.com/docs/test.html)).
 
 **CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. One thing differs from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h` (the example has it).
@@ -108,6 +124,7 @@ The signature is checked, then the firmware is written beside the running one an
 | `setHardwareId`, `setHardware`, `setFirmwareVersion` | Known on ESP32 and CH32V unless set |
 | `setDeviceToken`, `setProvisioningToken`, `setTokenStore` | Authentication |
 | `SandboxKitOta`: `begin()`, `onStart(f)`, `onProgress(f)`, `onRestart(f)`, `busy()`, `onTrial()` | Remote updates. `onStart` returning `false` means not now; a device that sleeps waits until `busy()` is `false`. `SANDBOX_KIT_TRIAL_MS` (180000) is the time on trial |
+| `SandboxKitFiles`: `put(name, data, length)`, `put(name, text)`, `put(name, file)`, `get(name, buffer, size, length)`, `get(name, text)`, `get(name, print)`, `info(name, file)`, `list(prefix, f)`, `remove(name)`, `error()` | Files. `put` also takes a type and metadata. `list` hands them to `f(const SandboxKitFile &)` one by one; `false` ends it |
 | `SandboxKitSender`: `begin(url)`, `send(channel, field, value)`, `loop()`, `status()`, `setKey(key)` | Only sends records; one at a time |
 | `setWait`, `setBatchMs`, `setMaxRecords` | Waiting (on), uploads in one request (1000 ms), records kept offline (100) |
 

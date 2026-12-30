@@ -82,6 +82,22 @@ ota.begin();                                     // device.begin() より先に
 
 署名を確かめてから受け取り、今のものの隣に書いて、仮に起動します。サーバーと同期できたら本採用にして `done` を、落ちたり3分以内に同期できなかったりしたら、前のものに戻して `failed` と理由を報告します。配るファイルに、Wi-Fi のパスワードを入れないでください（ボードは、一度つないだ Wi-Fi を覚えています）。くわしくは[ガイド](https://iot.sandbox-kit.com/docs/ota.html)にあります。
 
+**ファイル（ESP32）**: 写真や、画面に出す画像のような、値より大きなもの（1つ 256KB まで）を置く、読む。サンプル **Camera** は、コマンドで写真を1枚送ります。
+
+```cpp
+#include <SandboxKitFiles.h>                     // 使うスケッチだけが読み込む
+
+SandboxKitFiles files(device);                   // デバイスの一時トークンで送る。API キーは要らない
+
+files.put("cam1/latest.jpg", photo, length);     // 同じ名前なら、新しい版になる
+File f = LittleFS.open("/log.csv");
+files.put("cam1/log.csv", f);                    // 1KB ずつ読んで送る。全部がメモリに入らなくてよい
+files.get("signage/menu.jpg", buffer, sizeof buffer, length);
+if (!files.get("note.txt", text)) Serial.println(files.error().message);
+```
+
+どれも、終わるまで戻りません（30KB の写真で、ふつうは1秒ほど。つながっていないときは、1分ほどであきらめて `false`）。そのあいだ `loop()` は止まります。応答が届かなかったときは送り直し、版は二重になりません。くわしくは[ガイド](https://iot.sandbox-kit.com/docs/files.html)にあります。
+
 **実機のテスト**: サンプル **DeviceTest** は、ESP32 にスケッチを書き込み、その動きを pytest で確かめます（[ガイド](https://iot.sandbox-kit.com/docs/test.html)）。
 
 **CH32V**（[ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36）: CH32V203RB・V307・V407 で、`http://` を使って動かしました。サンプルは **LampEthernet** です。ESP32 と違うのは、ArduinoJson のために `build_opt.h` に `-DARDUINOJSON_ENABLE_STD_STREAM=0` が要ることだけです（サンプルに入っています）。
@@ -108,6 +124,7 @@ ota.begin();                                     // device.begin() より先に
 | `setHardwareId`、`setHardware`、`setFirmwareVersion` | ESP32 と CH32V では、決めなくてもわかる |
 | `setDeviceToken`、`setProvisioningToken`、`setTokenStore` | 認証 |
 | `SandboxKitOta`: `begin()`、`onStart(f)`、`onProgress(f)`、`onRestart(f)`、`busy()`、`onTrial()` | 遠くからの更新。`onStart` で `false` を返すと、今は入れない。眠るデバイスは、`busy()` が `false` になってから眠る。`SANDBOX_KIT_TRIAL_MS`（180000）は、仮の起動の時間 |
+| `SandboxKitFiles`: `put(name, data, length)`、`put(name, text)`、`put(name, file)`、`get(name, buffer, size, length)`、`get(name, text)`、`get(name, print)`、`info(name, file)`、`list(prefix, f)`、`remove(name)`、`error()` | ファイル。`put` には、種類とメタデータも付けられる。`list` は1つずつ `f(const SandboxKitFile &)` に渡し、`false` を返すと終わる |
 | `SandboxKitSender`: `begin(url)`、`send(channel, field, value)`、`loop()`、`status()`、`setKey(key)` | レコードを1つずつ送るだけ |
 | `setWait`、`setBatchMs`、`setMaxRecords` | 待ち受け（オン）、1回にまとめる間隔（1000ミリ秒）、つながらないあいだにためる数（100） |
 

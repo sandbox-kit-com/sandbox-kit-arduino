@@ -130,6 +130,7 @@ public:
 
 private:
   friend class SandboxKitOta;
+  friend class SandboxKitFiles;
   /// Something that works between the syncs, over the same connection (SandboxKitOta).
   struct Addon {
     virtual ~Addon() {}

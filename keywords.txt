@@ -3,6 +3,8 @@ SandboxKitTokenStore	KEYWORD1
 SandboxKitError	KEYWORD1
 SandboxKitSender	KEYWORD1
 SandboxKitOta	KEYWORD1
+SandboxKitFiles	KEYWORD1
+SandboxKitFile	KEYWORD1
 begin	KEYWORD2
 loop	KEYWORD2
 stop	KEYWORD2
@@ -28,3 +30,8 @@ onProgress	KEYWORD2
 onRestart	KEYWORD2
 onTrial	KEYWORD2
 busy	KEYWORD2
+put	KEYWORD2
+get	KEYWORD2
+list	KEYWORD2
+remove	KEYWORD2
+error	KEYWORD2

@@ -49,6 +49,7 @@ public:
   size_t maxAnswer = SANDBOX_KIT_MAX_ANSWER;  ///< Longer answers fail instead of using up the memory.
 
 private:
+  friend class SandboxKitFiles;
   enum Part : uint8_t { STATUS, HEADERS, BODY, CHUNK_SIZE, CHUNK, CHUNK_END, TRAILER };
 
   bool send(const char *method, const String &path, const String &body, const String &token, const String &key);
