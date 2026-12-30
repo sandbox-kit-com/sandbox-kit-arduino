@@ -84,6 +84,18 @@ ota.begin();                                     // before device.begin()
 
 The signature is checked, then the firmware is written beside the running one and started on trial. Once it has synced with the server it is kept, and `done` is reported. When it crashes or does not sync in 3 minutes, the one before comes back and reports `failed` and why. Leave the Wi-Fi password out of the firmware you deploy (the board remembers the Wi-Fi it joined). More in the [guide](https://iot.sandbox-kit.com/docs/ota.html).
 
+**A key instead of a token (ESP32)**: a device token is enough for most. With a key the board shows nothing secret at all: it signs its hello, and the private key, made on the board at the first start, never leaves it.
+
+```cpp
+#include <SandboxKitKey.h>                       // only in a sketch that uses it
+
+SandboxKitKey key(device);
+// in setup(), before device.begin():
+if (!key.begin()) Serial.println(key.error());
+```
+
+The first hello tells the server the public key. Attach authentication on the screen (or give a provisioning token), and from then on only this key opens the device. The key is kept in Preferences, which are readable by someone with the board in their hands unless you turn on NVS encryption. Signing takes about 0.2 seconds, at hello only.
+
 **Files (ESP32)**: put and read what is larger than a value, such as a finely measured waveform or a picture for a screen (up to 256 KB each). The example **Waveform** sends five seconds of vibration (computed) on a command. Put in only what anybody may see. The example **Camera** sends a picture drawn by the program instead of a photo: photos you took may carry information about you, so do not send them.
 
 ```cpp
@@ -127,6 +139,7 @@ Each call returns when it is finished (usually about a second for 30 KB; without
 | `setDeviceToken`, `setProvisioningToken`, `setTokenStore` | Authentication |
 | `SandboxKitOta`: `begin()`, `onStart(f)`, `onProgress(f)`, `onRestart(f)`, `busy()`, `onTrial()` | Remote updates. `onStart` returning `false` means not now; a device that sleeps waits until `busy()` is `false`. `SANDBOX_KIT_TRIAL_MS` (180000) is the time on trial |
 | `SandboxKitFiles`: `put(name, data, length)`, `put(name, text)`, `put(name, file)`, `get(name, buffer, size, length)`, `get(name, text)`, `get(name, print)`, `info(name, file)`, `list(prefix, f)`, `remove(name)`, `error()` | Files. `put` also takes a type and metadata. `list` hands them to `f(const SandboxKitFile &)` one by one; `false` ends it |
+| `SandboxKitKey`: `begin()`, `error()`, `publicKey()`, `fingerprint()` | Signs hello with a key made on the board |
 | `SandboxKitSender`: `begin(url)`, `send(channel, field, value)`, `loop()`, `status()`, `setKey(key)` | Only sends records; one at a time |
 | `setWait`, `setBatchMs`, `setMaxRecords` | Waiting (on), uploads in one request (1000 ms), records kept offline (100) |
 

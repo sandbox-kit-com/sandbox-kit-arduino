@@ -4,6 +4,7 @@ SandboxKitError	KEYWORD1
 SandboxKitSender	KEYWORD1
 SandboxKitOta	KEYWORD1
 SandboxKitFiles	KEYWORD1
+SandboxKitKey	KEYWORD1
 SandboxKitFile	KEYWORD1
 begin	KEYWORD2
 loop	KEYWORD2
@@ -35,3 +36,5 @@ get	KEYWORD2
 list	KEYWORD2
 remove	KEYWORD2
 error	KEYWORD2
+publicKey	KEYWORD2
+fingerprint	KEYWORD2

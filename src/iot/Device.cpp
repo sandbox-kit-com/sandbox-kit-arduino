@@ -232,7 +232,8 @@ void SandboxKitDevice::sayHello() {
   if (_helloKey.length() == 0) _helloKey = nextKey();
   _phase = HELLO;
   _startedAt = now();
-  if (!_transport->post("/hello", body, _deviceToken, _helloKey)) failed(0, "network", "could not connect", -1);
+  if (_proof && !_proof->prove(body, _helloKey)) failed(0, "network", "could not get ready to sign", -1);
+  else if (!_transport->post("/hello", body, _deviceToken, _helloKey)) failed(0, "network", "could not connect", -1);
 }
 
 void SandboxKitDevice::sync(bool wait) {
@@ -375,6 +376,10 @@ void SandboxKitDevice::helloAnswered(SandboxKitJson j) {
       tell(TOKEN, {}, token);
     }
   }
+  if (_proof && _proof->taken()) {
+    _temporary = String();
+    again = true;
+  }
   tell(SAID_HELLO, {}, _name);
   take(j, false);
   if (again) _nextAt = t;
@@ -413,6 +418,11 @@ void SandboxKitDevice::failed(int status, const String &code, const String &mess
   const int64_t t = now();
   const Phase phase = _phase;
   _phase = IDLE;
+  if (_proof && status == 401 && phase == HELLO && _proof->refused(code, message)) {
+    _helloKey = String();
+    _notBefore = _nextAt = t;
+    return;
+  }
   if (status == 401 && phase != HELLO) {
     // The temporary token ended: hello, then the same batch again. When that keeps happening,
     // another device is saying hello with this hardware ID; do not fight at full speed.

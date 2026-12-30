@@ -131,6 +131,7 @@ public:
 private:
   friend class SandboxKitOta;
   friend class SandboxKitFiles;
+  friend class SandboxKitKey;
   /// Something that works between the syncs, over the same connection (SandboxKitOta).
   struct Addon {
     virtual ~Addon() {}
@@ -140,6 +141,17 @@ private:
     virtual void answered(bool sync) = 0;
     virtual void stop() = 0;
     bool hurry = false;  ///< Needs the answer of the next sync at once: do not wait for instructions.
+  };
+
+  /// Shows in hello who the device is, with something other than a token (SandboxKitKey).
+  struct Proof {
+    virtual ~Proof() {}
+    /// Adds the proof to a hello. False when it cannot now: the device tries again later.
+    virtual bool prove(String &body, String &key) = 0;
+    /// The hello was refused (401). True: say hello again at once.
+    virtual bool refused(const String &code, const String &message) = 0;
+    /// The hello was taken. True: say hello again at once.
+    virtual bool taken() = 0;
   };
 
   // ---- Handlers: a list of what the sketch registered ----
@@ -256,6 +268,7 @@ private:
   SandboxKitTokenStore *_store = nullptr;
   Handler *_handlers = nullptr;
   Addon *_addon = nullptr;
+  Proof *_proof = nullptr;
   Item *_items = nullptr;
   size_t _records = 0;
   String _hardwareId, _hardware, _firmwareVersion, _provisioningToken, _workspace;

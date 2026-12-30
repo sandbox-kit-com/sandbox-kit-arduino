@@ -11,7 +11,8 @@ public:
   enum State : uint8_t { IDLE, BUSY, DONE, FAILED };
 
   virtual ~SandboxKitTransport() {}
-  /// Starts a POST of JSON. False when the server could not be reached.
+  /// Starts a POST of JSON. False when the server could not be reached. More headers may follow the
+  /// key, each after a line break.
   virtual bool post(const String &path, const String &body, const String &token, const String &key) = 0;
   /// Goes on with what has arrived so far, and returns at once.
   virtual State poll() = 0;
@@ -50,6 +51,7 @@ public:
 
 private:
   friend class SandboxKitFiles;
+  friend class SandboxKitKey;
   enum Part : uint8_t { STATUS, HEADERS, BODY, CHUNK_SIZE, CHUNK, CHUNK_END, TRAILER };
 
   bool send(const char *method, const String &path, const String &body, const String &token, const String &key);
