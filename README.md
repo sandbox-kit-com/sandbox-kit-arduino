@@ -7,6 +7,8 @@ Client library for [Sandbox Kit](https://sandbox-kit.com/): a place to try and l
 Now in it: **`SandboxKitIoT.h`**, a device of [IoT Sandbox Kit](https://iot.sandbox-kit.com/): send values and see them on a chart, turn an LED on from the screen, and give the board commands. The JavaScript library, which the virtual devices on the management screen run on, follows the same rules.
 
 > Version 0.x: names may still change. Sandbox Kit promises nothing about storage or availability; do not use it for work.
+>
+> Send only what anybody may see. No real names, addresses or contact details, and no photos you took (they may carry the place they were taken): use made-up data. See [what to put in, and what not](https://sandbox-kit.com/guide/#data).
 
 Boards: ESP32 family (Arduino core 3.x), and CH32V with Ethernet (see below). Needs [ArduinoJson](https://arduinojson.org/) 7.
 
