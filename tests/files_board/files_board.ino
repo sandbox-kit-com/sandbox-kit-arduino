@@ -1,7 +1,7 @@
-// Photos from a real board (test_files_board.py), one line at a time:
+// Files from a real board (test_files_board.py), one line at a time:
 //   ca <PEM with \n written as |>
 //   begin <url>
-//   photo <n>       puts a photo of 30 KB, reads it back and compares
+//   photo <n>       puts 30 KB of computed bytes, reads it back and compares
 //   file            the same from LittleFS, in pieces
 #include <LittleFS.h>
 #include <SandboxKitFiles.h>

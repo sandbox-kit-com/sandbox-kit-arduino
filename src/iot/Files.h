@@ -14,7 +14,7 @@ struct SandboxKitFile {
 };
 
 /// Files, with the temporary token the device has. Every call returns when it is answered: loop()
-/// stands still meanwhile, a second or so for a photo, up to a minute when there is no connection.
+/// stands still meanwhile, a second or so for 30 KB, up to a minute when there is no connection.
 /// When one returns false, error() says why.
 class SandboxKitFiles : private SandboxKitSink {
 public:

@@ -98,7 +98,7 @@ void setup() {
   device.setHardwareId("host-1");
   device.setBatchMs(0);
   device.onError([](const SandboxKitError &e) { Serial.printf("ERROR %d %s\n", e.status, e.code.c_str()); });
-  // From inside a command, which is where a camera takes its picture.
+  // From inside a command, which is where a device measures and sends.
   device.onCommand("photo", [](JsonObjectConst, JsonObject result) {
     result["file"] = "cam1/command.jpg";
     return files.put("cam1/command.jpg", photo, sizeof photo);

@@ -1,4 +1,4 @@
-"""Photos from a real ESP32 to a real server (SANDBOX_KIT_SERVER), and back. Needs tests/.env; see .env.example."""
+"""Files (computed bytes) from a real ESP32 to a real server (SANDBOX_KIT_SERVER), and back. Needs tests/.env; see .env.example."""
 import json
 import os
 import urllib.request

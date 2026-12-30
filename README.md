@@ -82,21 +82,21 @@ ota.begin();                                     // before device.begin()
 
 The signature is checked, then the firmware is written beside the running one and started on trial. Once it has synced with the server it is kept, and `done` is reported. When it crashes or does not sync in 3 minutes, the one before comes back and reports `failed` and why. Leave the Wi-Fi password out of the firmware you deploy (the board remembers the Wi-Fi it joined). More in the [guide](https://iot.sandbox-kit.com/docs/ota.html).
 
-**Files (ESP32)**: put and read what is larger than a value, such as photos or pictures for a screen (up to 256 KB each). The example **Camera** sends a photo on a command.
+**Files (ESP32)**: put and read what is larger than a value, such as a finely measured waveform or a picture for a screen (up to 256 KB each). The example **Waveform** sends five seconds of vibration (computed) on a command. Put in only what anybody may see. Photos from a camera may carry information about you: do not send them.
 
 ```cpp
 #include <SandboxKitFiles.h>                     // only in a sketch that uses it
 
 SandboxKitFiles files(device);                   // with the device's temporary token: no API key
 
-files.put("cam1/latest.jpg", photo, length);     // the same name again makes a new version
+files.put("pump1/latest.csv", data, length);     // the same name again makes a new version
 File f = LittleFS.open("/log.csv");
-files.put("cam1/log.csv", f);                    // read and sent 1 KB at a time: it need not fit in memory
+files.put("pump1/log.csv", f);                    // read and sent 1 KB at a time: it need not fit in memory
 files.get("signage/menu.jpg", buffer, sizeof buffer, length);
 if (!files.get("note.txt", text)) Serial.println(files.error().message);
 ```
 
-Each call returns when it is finished (usually about a second for a photo of 30 KB; without a connection it gives up after about a minute with `false`), and `loop()` stands still meanwhile. When an answer is lost it is sent again, without a second version. More in the [guide](https://iot.sandbox-kit.com/docs/files.html).
+Each call returns when it is finished (usually about a second for 30 KB; without a connection it gives up after about a minute with `false`), and `loop()` stands still meanwhile. When an answer is lost it is sent again, without a second version. More in the [guide](https://iot.sandbox-kit.com/docs/files.html).
 
 **Testing a board**: the example **DeviceTest** writes a sketch to an ESP32 and checks with pytest what it did ([guide](https://iot.sandbox-kit.com/docs/test.html)).
 

@@ -82,21 +82,21 @@ ota.begin();                                     // device.begin() より先に
 
 署名を確かめてから受け取り、今のものの隣に書いて、仮に起動します。サーバーと同期できたら本採用にして `done` を、落ちたり3分以内に同期できなかったりしたら、前のものに戻して `failed` と理由を報告します。配るファイルに、Wi-Fi のパスワードを入れないでください（ボードは、一度つないだ Wi-Fi を覚えています）。くわしくは[ガイド](https://iot.sandbox-kit.com/docs/ota.html)にあります。
 
-**ファイル（ESP32）**: 写真や、画面に出す画像のような、値より大きなもの（1つ 256KB まで）を置く、読む。サンプル **Camera** は、コマンドで写真を1枚送ります。
+**ファイル（ESP32）**: 細かく測った波形や、画面に出す画像のような、値より大きなもの（1つ 256KB まで）を置く、読む。サンプル **Waveform** は、コマンドで5秒分の振動の波形（計算で作ったもの）を送ります。人に見られても大丈夫なものだけを置いてください。カメラで撮った写真は、本人の情報が入ることがあるので送りません。
 
 ```cpp
 #include <SandboxKitFiles.h>                     // 使うスケッチだけが読み込む
 
 SandboxKitFiles files(device);                   // デバイスの一時トークンで送る。API キーは要らない
 
-files.put("cam1/latest.jpg", photo, length);     // 同じ名前なら、新しい版になる
+files.put("pump1/latest.csv", data, length);     // 同じ名前なら、新しい版になる
 File f = LittleFS.open("/log.csv");
-files.put("cam1/log.csv", f);                    // 1KB ずつ読んで送る。全部がメモリに入らなくてよい
+files.put("pump1/log.csv", f);                    // 1KB ずつ読んで送る。全部がメモリに入らなくてよい
 files.get("signage/menu.jpg", buffer, sizeof buffer, length);
 if (!files.get("note.txt", text)) Serial.println(files.error().message);
 ```
 
-どれも、終わるまで戻りません（30KB の写真で、ふつうは1秒ほど。つながっていないときは、1分ほどであきらめて `false`）。そのあいだ `loop()` は止まります。応答が届かなかったときは送り直し、版は二重になりません。くわしくは[ガイド](https://iot.sandbox-kit.com/docs/files.html)にあります。
+どれも、終わるまで戻りません（30KB で、ふつうは1秒ほど。つながっていないときは、1分ほどであきらめて `false`）。そのあいだ `loop()` は止まります。応答が届かなかったときは送り直し、版は二重になりません。くわしくは[ガイド](https://iot.sandbox-kit.com/docs/files.html)にあります。
 
 **実機のテスト**: サンプル **DeviceTest** は、ESP32 にスケッチを書き込み、その動きを pytest で確かめます（[ガイド](https://iot.sandbox-kit.com/docs/test.html)）。
 
