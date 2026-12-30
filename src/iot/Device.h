@@ -132,6 +132,8 @@ private:
   friend class SandboxKitOta;
   friend class SandboxKitFiles;
   friend class SandboxKitKey;
+  friend class SandboxKitChild;
+  friend class SandboxKitGateway;
   /// Something that works between the syncs, over the same connection (SandboxKitOta).
   struct Addon {
     virtual ~Addon() {}
@@ -152,6 +154,14 @@ private:
     virtual bool refused(const String &code, const String &message) = 0;
     /// The hello was taken. True: say hello again at once.
     virtual bool taken() = 0;
+  };
+
+  /// What the device carries for others, with every sync (SandboxKitGateway).
+  struct Carrier {
+    virtual ~Carrier() {}
+    virtual bool waiting() const = 0;
+    virtual size_t fill(String &body, bool uploads) = 0;
+    virtual void answered(SandboxKitJson children) = 0;
   };
 
   // ---- Handlers: a list of what the sketch registered ----
@@ -247,7 +257,7 @@ private:
   void resultJson(const String &id, bool done, const String &json);
 
   int64_t now();
-  bool hasUploads() const { return _hasBatch || _items; }
+  bool hasUploads() const { return _hasBatch || _items || (_carrier && _carrier->waiting()); }
   int64_t uploadAt() const;
   bool inFlight() const { return _phase >= HELLO; }
   void turn();
@@ -269,6 +279,7 @@ private:
   Handler *_handlers = nullptr;
   Addon *_addon = nullptr;
   Proof *_proof = nullptr;
+  Carrier *_carrier = nullptr;
   Item *_items = nullptr;
   size_t _records = 0;
   String _hardwareId, _hardware, _firmwareVersion, _provisioningToken, _workspace;

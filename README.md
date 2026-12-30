@@ -96,6 +96,20 @@ if (!key.begin()) Serial.println(key.error());
 
 The first hello tells the server the public key. Attach authentication on the screen (or give a provisioning token), and from then on only this key opens the device. The key is kept in Preferences, which are readable by someone with the board in their hands unless you turn on NVS encryption. Signing takes about 0.2 seconds, at hello only.
 
+**Gateways**: a device can carry what others say that cannot reach the server themselves, such as BLE or LoRa sensors.
+
+```cpp
+#include <SandboxKitGateway.h>                   // only in a sketch that uses it
+
+SandboxKitGateway gateway(device);
+
+void heard(const String &address, float celsius) {   // call it from your radio code, in the task of loop()
+  gateway.child(address, "ble-thermo").send("cold", "temperature", celsius);
+}
+```
+
+Each child is a device of its own on the server. `child()` always gives the same one for the same ID, with the `send()`, `report()`, `event()`, `log()`, `onDesired()` and `onCommand()` of a `SandboxKitDevice`. Values carry the time they were heard. Call `heard()` when a child is there with nothing to send. A child not heard for a minute is left out, so one that stopped goes offline on the server too. First set the communication of the gateway's profile to "gateway" on the management screen. On an ESP32 each child takes about 0.5 KB of memory.
+
 **Files (ESP32)**: put and read what is larger than a value, such as a finely measured waveform or a picture for a screen (up to 256 KB each). The example **Waveform** sends five seconds of vibration (computed) on a command. Put in only what anybody may see. The example **Camera** sends a picture drawn by the program instead of a photo: photos you took may carry information about you, so do not send them.
 
 ```cpp
@@ -139,6 +153,7 @@ Each call returns when it is finished (usually about a second for 30 KB; without
 | `setDeviceToken`, `setProvisioningToken`, `setTokenStore` | Authentication |
 | `SandboxKitOta`: `begin()`, `onStart(f)`, `onProgress(f)`, `onRestart(f)`, `busy()`, `onTrial()` | Remote updates. `onStart` returning `false` means not now; a device that sleeps waits until `busy()` is `false`. `SANDBOX_KIT_TRIAL_MS` (180000) is the time on trial |
 | `SandboxKitFiles`: `put(name, data, length)`, `put(name, text)`, `put(name, file)`, `get(name, buffer, size, length)`, `get(name, text)`, `get(name, print)`, `info(name, file)`, `list(prefix, f)`, `remove(name)`, `error()` | Files. `put` also takes a type and metadata. `list` hands them to `f(const SandboxKitFile &)` one by one; `false` ends it |
+| `SandboxKitGateway`: `child(id, hardware)`, `count()`, `setMaxRecords()`; `heard()` of a child | Carries others that cannot reach the server themselves |
 | `SandboxKitKey`: `begin()`, `error()`, `publicKey()`, `fingerprint()` | Signs hello with a key made on the board |
 | `SandboxKitSender`: `begin(url)`, `send(channel, field, value)`, `loop()`, `status()`, `setKey(key)` | Only sends records; one at a time |
 | `setWait`, `setBatchMs`, `setMaxRecords` | Waiting (on), uploads in one request (1000 ms), records kept offline (100) |

@@ -96,6 +96,20 @@ if (!key.begin()) Serial.println(key.error());
 
 最初の名乗りで、公開鍵をサーバーに知らせます。管理画面で認証を付ける（またはプロビジョニングトークンを渡す）と、そのあとは、この鍵を持つものだけがそのデバイスとして名乗れます。鍵は Preferences に置くので、NVS の暗号化を使わなければ、ボードを手にした人には読めます。署名にかかるのは約0.2秒で、名乗るときだけです。
 
+**ゲートウェイ**: BLE や LoRa のセンサーのように、自分ではサーバーにつながらないものの代わりに送り、受け取ります。
+
+```cpp
+#include <SandboxKitGateway.h>                   // 使うスケッチだけが読み込む
+
+SandboxKitGateway gateway(device);
+
+void heard(const String &address, float celsius) {   // 無線を受けるあなたのコードから、loop() と同じタスクで呼ぶ
+  gateway.child(address, "ble-thermo").send("cold", "temperature", celsius);
+}
+```
+
+子は、サーバーでは1台ずつのデバイスになります。`child()` は、同じ ID ならいつも同じものを返し、`SandboxKitDevice` と同じ `send()`・`report()`・`event()`・`log()`・`onDesired()`・`onCommand()` を持ちます。値には、聞こえた時刻が付きます。値がなくても聞こえたときは、`heard()` を呼びます。1分聞こえない子は、送る中身に入れません。だから、止まった子はサーバーでもオフラインになります。先に、管理画面でゲートウェイのプロファイルの通信の型を「ゲートウェイ」にします。ESP32 では、子1台で約0.5 KB のメモリを使います。
+
 **ファイル（ESP32）**: 細かく測った波形や、画面に出す画像のような、値より大きなもの（1つ 256KB まで）を置く、読む。サンプル **Waveform** は、コマンドで5秒分の振動の波形（計算で作ったもの）を送ります。人に見られても大丈夫なものだけを置いてください。サンプル **Camera** は、カメラの代わりにプログラムで描いた絵を送ります。撮った写真は、本人の情報が入ることがあるので送らないでください。
 
 ```cpp
@@ -139,6 +153,7 @@ if (!files.get("note.txt", text)) Serial.println(files.error().message);
 | `setDeviceToken`、`setProvisioningToken`、`setTokenStore` | 認証 |
 | `SandboxKitOta`: `begin()`、`onStart(f)`、`onProgress(f)`、`onRestart(f)`、`busy()`、`onTrial()` | 遠くからの更新。`onStart` で `false` を返すと、今は入れない。眠るデバイスは、`busy()` が `false` になってから眠る。`SANDBOX_KIT_TRIAL_MS`（180000）は、仮の起動の時間 |
 | `SandboxKitFiles`: `put(name, data, length)`、`put(name, text)`、`put(name, file)`、`get(name, buffer, size, length)`、`get(name, text)`、`get(name, print)`、`info(name, file)`、`list(prefix, f)`、`remove(name)`、`error()` | ファイル。`put` には、種類とメタデータも付けられる。`list` は1つずつ `f(const SandboxKitFile &)` に渡し、`false` を返すと終わる |
+| `SandboxKitGateway`: `child(id, hardware)`、`count()`、`setMaxRecords()`。子の `heard()` | 自分ではつながらないものの代わりに送り、受け取る |
 | `SandboxKitKey`: `begin()`、`error()`、`publicKey()`、`fingerprint()` | ボードが作った鍵で、名乗りに署名する |
 | `SandboxKitSender`: `begin(url)`、`send(channel, field, value)`、`loop()`、`status()`、`setKey(key)` | レコードを1つずつ送るだけ |
 | `setWait`、`setBatchMs`、`setMaxRecords` | 待ち受け（オン）、1回にまとめる間隔（1000ミリ秒）、つながらないあいだにためる数（100） |

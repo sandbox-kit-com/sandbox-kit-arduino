@@ -38,3 +38,7 @@ remove	KEYWORD2
 error	KEYWORD2
 publicKey	KEYWORD2
 fingerprint	KEYWORD2
+SandboxKitGateway	KEYWORD1
+SandboxKitChild	KEYWORD1
+child	KEYWORD2
+heard	KEYWORD2

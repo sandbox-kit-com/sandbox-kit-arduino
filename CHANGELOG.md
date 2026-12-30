@@ -6,6 +6,8 @@
 - (EN) Example `DeviceTest`: test a real board with pytest, from the upload to what it did
 - (EN) IoT: `SandboxKitOta` replaces the firmware of an ESP32 over the network, checks it first, and goes back when it does not work; example `Ota`
 - (EN) IoT: `SandboxKitFiles` puts, reads, lists and deletes files (waveforms, pictures for a screen) with the temporary token of the device; examples `Waveform`, `Camera` (sends a drawn picture)
+- (EN) IoT: `SandboxKitGateway` carries others that cannot reach the server themselves (BLE, LoRa)
+- (JA) IoT: 自分ではつながらないもの（BLE、LoRa）の代わりに送り、受け取る `SandboxKitGateway`
 - (EN) IoT: `SandboxKitKey` signs hello on an ESP32 with a key made on the board, instead of showing a device token
 - (JA) IoT: ESP32 で、デバイストークンの代わりに、ボードが作った鍵で名乗りに署名する `SandboxKitKey`
 - (JA) IoT: ファイル（波形、画面に出す画像）を置く、読む、並べる、消す `SandboxKitFiles`。デバイスの一時トークンを使い、API キーは要らない。見本 `Waveform`、`Camera`（描いた絵を送る）

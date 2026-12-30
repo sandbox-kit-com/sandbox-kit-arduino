@@ -241,6 +241,7 @@ void SandboxKitDevice::sync(bool wait) {
   String body = "{" + (_hasBatch ? _batch : String());
   // Uploads never wait: a wait that is cut then has nothing that could have been taken or not.
   if (wait && !_hasBatch) body += "\"can_wait\":" + sandboxKitJson(WAIT_S);
+  if (_carrier && !_hasBatch) _carrier->fill(body, false);
   const String h = have();
   if (h.length()) {
     if (body.length() > 1) body += ",";
@@ -311,6 +312,7 @@ void SandboxKitDevice::takeBatch() {
     }
     _batch += FORM[section].close;
   }
+  if (_carrier) _batchCount += _carrier->fill(_batch, true);
   _batchKey = nextKey();
   _hasBatch = true;
 }
@@ -409,6 +411,7 @@ void SandboxKitDevice::take(SandboxKitJson j, bool waited) {
   const int64_t had = _haveCommands, last = j["last_command"].number(-1);
   if (last > had) _haveCommands = last;
   tell(COMMANDS, commands, String(), had);
+  if (_carrier) _carrier->answered(j["children"]);
   const SandboxKitJson firmware = j["firmware"], inner = firmware["firmware"];
   if (firmware) tell(FIRMWARE_NEWS, inner.isObject() ? inner : firmware);
 }
