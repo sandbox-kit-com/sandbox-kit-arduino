@@ -82,7 +82,7 @@ ota.begin();                                     // before device.begin()
 
 The signature is checked, then the firmware is written beside the running one and started on trial. Once it has synced with the server it is kept, and `done` is reported. When it crashes or does not sync in 3 minutes, the one before comes back and reports `failed` and why. Leave the Wi-Fi password out of the firmware you deploy (the board remembers the Wi-Fi it joined). More in the [guide](https://iot.sandbox-kit.com/docs/ota.html).
 
-**Files (ESP32)**: put and read what is larger than a value, such as a finely measured waveform or a picture for a screen (up to 256 KB each). The example **Waveform** sends five seconds of vibration (computed) on a command. Put in only what anybody may see. Photos from a camera may carry information about you: do not send them.
+**Files (ESP32)**: put and read what is larger than a value, such as a finely measured waveform or a picture for a screen (up to 256 KB each). The example **Waveform** sends five seconds of vibration (computed) on a command. Put in only what anybody may see. The example **Camera** sends a picture drawn by the program instead of a photo: photos you took may carry information about you, so do not send them.
 
 ```cpp
 #include <SandboxKitFiles.h>                     // only in a sketch that uses it
