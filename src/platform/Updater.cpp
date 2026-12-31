@@ -164,16 +164,6 @@ bool save(const Kept &k) {
   return memcmp(&now, &k, sizeof(k)) == 0 || CH32RV_FLASH_WRITE(sandboxKitOta, &k);
 }
 
-/// In every firmware that updates itself. An image of this core does not say how long it is, so one
-/// that was cut short would be installed, and the board would stop. Looked for in what arrives; without
-/// it, the new firmware could not be updated again either.
-extern "C" uint8_t _ch32rv_image_end[];
-struct Mark {
-  uint32_t magic[2];
-  const uint8_t *end;  ///< Its flash starts at 0, with the loader.
-};
-__attribute__((used, retain)) const volatile Mark mark = {{0x4B53A5C3, 0x3C5A41F0}, _ch32rv_image_end};
-
 const char *problem() {
   switch (Update.getError()) {
     case UPDATE_ERROR_SPACE:
@@ -193,24 +183,16 @@ public:
 
   const char *begin(size_t size) override {
     _hash.begin();
-    _size = size;
-    _done = 0;
-    _whole = false;
     return Update.begin(size) ? nullptr : problem();
   }
   const char *write(const uint8_t *data, size_t length) override {
     _hash.write(data, length);
-    for (size_t i = 0; i < length; i++) look(data[i]);
     return Update.write(const_cast<uint8_t *>(data), length) == length ? nullptr : problem();
   }
   const char *end(const String &sha256) override {
     if (!sha256.equalsIgnoreCase(_hash.end())) {
       abort();
       return "the SHA-256 does not match";
-    }
-    if (!_whole) {
-      abort();
-      return "it is not whole, or not firmware for this board with SandboxKitOta in it";
     }
     return Update.end() ? nullptr : problem();
   }
@@ -267,19 +249,7 @@ public:
   static volatile uint32_t deadline;
 
 private:
-  /// The mark is somewhere in the image, at a multiple of 4.
-  void look(uint8_t byte) {
-    _last[2] = _last[2] >> 8 | (uint32_t)byte << 24;
-    if (++_done % 4) return;
-    if (_last[0] == mark.magic[0] && _last[1] == mark.magic[1] && _last[2] == _size) _whole = true;
-    _last[0] = _last[1];
-    _last[1] = _last[2];
-  }
-
   SandboxKitSha256 _hash;
-  size_t _size = 0, _done = 0;
-  uint32_t _last[3] = {};
-  bool _whole = false;
 };
 volatile uint32_t PlatformUpdater::deadline = 0;
 

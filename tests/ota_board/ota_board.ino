@@ -32,6 +32,12 @@ static void restartBoard() { ESP.restart(); }
 static void crash() { abort(); }
 #endif
 
+#ifdef BROKEN_EARLY
+static struct Early {
+  Early() { crash(); }
+} early;  // before setup()
+#endif
+
 static String url, key, ca;
 static uint32_t longest = 0;
 

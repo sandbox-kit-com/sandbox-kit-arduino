@@ -50,6 +50,7 @@ def bins(request):
         "1.2.0": build(tmp_path, profile, VERSION='"1.2.0"', BROKEN_HANG="1"),
         "1.3.0": build(tmp_path, profile, VERSION='"1.3.0"', BROKEN_CRASH="1"),
         "1.4.0": build(tmp_path, profile, VERSION='"1.4.0"', SAYS='"1.0.0"'),
+        "1.3.1": build(tmp_path, profile, VERSION='"1.3.1"', BROKEN_EARLY="1"),
         "1.5.0": build(tmp_path, profile, VERSION='"1.5.0"'),
     }
 
@@ -137,6 +138,16 @@ def test_ota_board(bins, dut, request):
     message, runs = status("failed", "1.3.0", 60)
     assert ("restarted before" if esp32 else "stopped") in message and runs == "1.1.0", message
 
+    # It crashes before setup(): nothing of the sketch runs, and the loader goes back.
+    deploy("1.3.1")
+    dut.expect(r"RESTARTING [^\r\n]*\r?\n", timeout=420)
+    stopped = time.time()
+    dut.expect_exact("BOOT 1.1.0", timeout=90)
+    print(f"1.3.1: back after {time.time() - stopped:.0f} s")
+    message, runs = status("failed", "1.3.1", 60)
+    assert "stopped" in message or "restarted before" in message, message
+    assert runs == "1.1.0"
+
     # The version in it was not raised.
     deploy("1.4.0")
     dut.expect_exact("BOOT 1.4.0", timeout=420)
@@ -145,9 +156,11 @@ def test_ota_board(bins, dut, request):
 
     # Not firmware, and firmware cut short.
     deploy("1.4.1", b"hello" * 1000)
-    print(status("failed", "1.4.1", 90)[0])
+    message = status("failed", "1.4.1", 90)[0]
+    assert "firmware for this" in message, message
     deploy("1.4.2", bins["1.5.0"][:len(bins["1.5.0"]) // 5])
-    print(status("failed", "1.4.2", 90)[0])
+    message = status("failed", "1.4.2", 90)[0]
+    assert ("firmware for this" if esp32 else "not whole") in message, message
 
     # And after all that, good firmware still goes in.
     deploy("1.5.0")

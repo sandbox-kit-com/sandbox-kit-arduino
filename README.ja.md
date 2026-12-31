@@ -84,7 +84,7 @@ ota.begin();                                     // device.begin() より先に
 
 署名を確かめてから受け取り、今のものの隣に書いて、仮に起動します。サーバーと同期できたら本採用にして `done` を、落ちたり3分以内に同期できなかったりしたら、前のものに戻して `failed` と理由を報告します。配るファイルに、Wi-Fi のパスワードを入れないでください（ESP32 は、一度つないだ Wi-Fi を覚えています）。くわしくは[ガイド](https://iot.sandbox-kit.com/docs/ota.html)にあります。
 
-CH32V では、「ツール」の **Remote Update** を On（`update=on`）にして、最初の書き込みも、配るファイルも作ります。On にすると、入れられるスケッチの大きさは、フラッシュの3分の1ほどになります。仮の起動のあいだは、落ちたときに再起動するためにウォッチドッグを動かし、ハードウェアタイマーを1つ使います。どちらも、本採用のあと、次に再起動するまで続きます。
+CH32V では、「ツール」の **Remote Update** を On（`update=on`）にして、最初の書き込みも、配るファイルも作ります。On にすると、入れられるスケッチの大きさは、フラッシュの3分の1ほどになります。仮の起動のあいだは、落ちたときに再起動するためにウォッチドッグを動かし、ハードウェアタイマーを1つ使います。どちらも、本採用のあと、次に再起動するまで続きます。コアは 1.1 以上を使ってください。途中で切れたファイルを断り、`setup()` より前で止まった版からも戻ります。1.0 で書いたボードは、一度ケーブルで書き直してください（戻す役のローダーは、遠くからの更新では入れ替わりません）。
 
 **トークンの代わりに鍵（ESP32）**: ふだんはデバイストークンで足ります。鍵を使うと、秘密を一度も送りません。ボードが名乗りに署名し、最初の起動でボードが作った秘密鍵は、ボードの外に出ません。
 
@@ -144,7 +144,7 @@ if (!files.get("note.txt", text)) Serial.println(files.error().message);
 
 **実機のテスト**: サンプル **DeviceTest** は、ESP32 にスケッチを書き込み、その動きを pytest で確かめます（[ガイド](https://iot.sandbox-kit.com/docs/test.html)）。
 
-**CH32V**（[ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 1.0）: CH32V203RB・V307・V407 で、`http://` を使って動かしました。サンプルは **LampEthernet** です。ESP32 と違うのは、ArduinoJson のために `build_opt.h` に `-DARDUINOJSON_ENABLE_STD_STREAM=0` が要ることだけです（サンプルに入っています）。
+**CH32V**（[ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 1.1）: CH32V203RB・V307・V407 で、`http://` を使って動かしました。サンプルは **LampEthernet** です。ESP32 と違うのは、ArduinoJson のために `build_opt.h` に `-DARDUINOJSON_ENABLE_STD_STREAM=0` が要ることだけです（サンプルに入っています）。
 
 **ボードごとに違うこと**（端末の ID、機種の名前、乱数、デバイストークンの保存先）は、スケッチではなくライブラリ（`src/platform/`）が受け持ちます。トークンは、ESP32 では Preferences、CH32V ではフラッシュの終わりに残します。デバイスを使わないスケッチは、場所を取りません。ほかのボードでは、`setTokenStore()` で保存先を渡してください。
 

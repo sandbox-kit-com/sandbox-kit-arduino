@@ -5,7 +5,7 @@
 // 3. The board appears under Devices. Set {"led": "on"} in its State tab.
 //
 // build_opt.h beside this file turns off a part of ArduinoJson that does not compile with
-// ArduinoCore-CH32RV 1.0.
+// ArduinoCore-CH32RV 1.1.
 
 #include <Network.h>
 #include <SandboxKitIoT.h>

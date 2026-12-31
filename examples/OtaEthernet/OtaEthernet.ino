@@ -1,4 +1,4 @@
-// The Ota example for CH32V boards with Ethernet (CH32V203RB, V307, V407; ArduinoCore-CH32RV 1.0):
+// The Ota example for CH32V boards with Ethernet (CH32V203RB, V307, V407; ArduinoCore-CH32RV 1.1):
 // firmware that replaces itself over the network. Why it is done this way: "OTA" at
 // https://iot.sandbox-kit.com/docs/ota.html
 //
@@ -15,7 +15,7 @@
 // see the board come back after 3 minutes, and why on the screen.
 //
 // build_opt.h beside this file turns off a part of ArduinoJson that does not compile with
-// ArduinoCore-CH32RV 1.0.
+// ArduinoCore-CH32RV 1.1.
 
 #include <Network.h>
 #include <SandboxKitOta.h>

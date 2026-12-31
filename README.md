@@ -84,7 +84,7 @@ ota.begin();                                     // before device.begin()
 
 The signature is checked, then the firmware is written beside the running one and started on trial. Once it has synced with the server it is kept, and `done` is reported. When it crashes or does not sync in 3 minutes, the one before comes back and reports `failed` and why. Leave the Wi-Fi password out of the firmware you deploy (an ESP32 remembers the Wi-Fi it joined). More in the [guide](https://iot.sandbox-kit.com/docs/ota.html).
 
-On CH32V, turn on Tools > **Remote Update** (`update=on`), for the first upload and for every file you deploy. A sketch can then be about a third of the flash. While new firmware is on trial, the watchdog runs, to restart the board when it crashes, and one hardware timer is taken; both go on after the firmware is kept, until the next restart.
+On CH32V, turn on Tools > **Remote Update** (`update=on`), for the first upload and for every file you deploy. A sketch can then be about a third of the flash. While new firmware is on trial, the watchdog runs, to restart the board when it crashes, and one hardware timer is taken; both go on after the firmware is kept, until the next restart. Use version 1.1 or later of the core: it refuses a file that was cut short, and also goes back from firmware that stops before `setup()`. A board written with 1.0 has to be written by cable once more, because an update over the network does not replace the loader that does this.
 
 **A key instead of a token (ESP32)**: a device token is enough for most. With a key the board shows nothing secret at all: it signs its hello, and the private key, made on the board at the first start, never leaves it.
 
@@ -144,7 +144,7 @@ Each call returns when it is finished (usually about a second for 30 KB; without
 
 **Testing a board**: the example **DeviceTest** writes a sketch to an ESP32 and checks with pytest what it did ([guide](https://iot.sandbox-kit.com/docs/test.html)).
 
-**CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 1.0): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. One thing differs from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h` (the example has it).
+**CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 1.1): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. One thing differs from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h` (the example has it).
 
 **What differs from board to board** — the hardware ID, the model, random numbers and where the device token is kept — is in the library (`src/platform/`), not in your sketch. ESP32 keeps the token in Preferences, CH32V at the end of its flash. A sketch without a device reserves nothing. On other boards, give your own place with `setTokenStore()`.
 
