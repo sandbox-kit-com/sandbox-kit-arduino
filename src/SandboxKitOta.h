@@ -21,3 +21,14 @@ extern "C" __attribute__((used)) inline bool verifyRollbackLater() {
   return true;
 }
 #endif
+
+#if defined(ARDUINO_ARCH_CH32RV)
+#if !defined(CH32RV_UPDATE_LOADER)
+#warning "SandboxKitOta: turn on Tools > Remote Update (update=on). Without it this board is not updated."
+#endif
+/// The same question from ArduinoCore-CH32RV, asked just before setup().
+bool updateConfirmLater() {
+  sandboxKitPlatformTrial(SANDBOX_KIT_TRIAL_MS);
+  return true;
+}
+#endif

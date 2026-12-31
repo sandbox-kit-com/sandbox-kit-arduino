@@ -12,14 +12,34 @@
 #define SANDBOX_KIT_TRIAL_MS 60000
 
 #include <Preferences.h>
+#include <SandboxKitOta.h>
+
+#if defined(ARDUINO_ARCH_CH32RV)
+#include <CH32RV.h>
+#include <Network.h>
+typedef NetworkClient PlainClient;
+static uint32_t freeHeap() { return CH32RV.getFreeHeap(); }
+static uint32_t stackLeft() { return 0; }
+static void restartBoard() { CH32RV.restart(); }
+static void crash() { *(volatile uint32_t *)0xFFFFFFF1 = 1; }  // the chip stops here, and does not restart by itself
+#else
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
-#include <SandboxKitOta.h>
+typedef WiFiClient PlainClient;
+static uint32_t freeHeap() { return ESP.getFreeHeap(); }
+static uint32_t stackLeft() { return uxTaskGetStackHighWaterMark(nullptr); }
+static void restartBoard() { ESP.restart(); }
+static void crash() { abort(); }
+#endif
 
 static String url, key, ca;
 static uint32_t longest = 0;
 
 static void join() {
+#if defined(ARDUINO_ARCH_CH32RV)
+  if (!ETH.begin()) Serial.println("NET eth_begin failed");
+  while (!ETH.hasIP()) delay(50);
+#else
   WiFi.mode(WIFI_STA);
   while (WiFi.status() != WL_CONNECTED) {
     WiFi.disconnect();
@@ -31,6 +51,7 @@ static void join() {
     for (int i = 0; i < 100 && WiFi.status() != WL_CONNECTED; i++) delay(100);
     if (WiFi.status() != WL_CONNECTED) Serial.printf("WIFI %d\n", (int)WiFi.status());
   }
+#endif
 }
 
 static SandboxKitDevice *device = nullptr;
@@ -44,7 +65,7 @@ void setup() {
 #endif
 #ifdef BROKEN_CRASH
   delay(500);
-  abort();
+  crash();
 #endif
   Preferences p;
   p.begin("otatest", false);
@@ -54,14 +75,15 @@ void setup() {
   p.end();
   join();
   if (url.length()) {
-    Client *client;
+    Client *client = nullptr;
+#if !defined(ARDUINO_ARCH_CH32RV)
     if (url.startsWith("https")) {
       auto *tls = new WiFiClientSecure();
       tls->setCACert(ca.c_str());
       client = tls;
-    } else {
-      client = new WiFiClient();
     }
+#endif
+    if (!client) client = new PlainClient();
     device = new SandboxKitDevice(*client);
     ota = new SandboxKitOta(*device, key.c_str());
     device->setFirmwareVersion(SAYS);
@@ -70,10 +92,10 @@ void setup() {
     ota->onProgress([](size_t done, size_t total) {
       static size_t said = 0;
       const size_t part = done * 10 / total;
-      if (part != said) Serial.printf("PROGRESS %u0 heap=%u\n", (unsigned)part, (unsigned)ESP.getFreeHeap());
+      if (part != said) Serial.printf("PROGRESS %u0 heap=%u\n", (unsigned)part, (unsigned)freeHeap());
       said = part;
     });
-    ota->onRestart([]() { Serial.printf("RESTARTING longest=%u stack=%u\n", (unsigned)longest, (unsigned)uxTaskGetStackHighWaterMark(nullptr)); });
+    ota->onRestart([]() { Serial.printf("RESTARTING longest=%u stack=%u\n", (unsigned)longest, (unsigned)stackLeft()); });
     Serial.printf("OTA %d\n", ota->begin());
     device->begin(url);
   }
@@ -92,7 +114,7 @@ void loop() {
   const int space = line.indexOf(' ');
   if (line == "poke" && device) device->active();  // sync now, and stay quick to answer
   if (line == "?") Serial.println("READY");
-  if (line == "restart") ESP.restart();
+  if (line == "restart") restartBoard();
   if (space < 0) return;
   String value = line.substring(space + 1);
   value.replace('|', '\n');

@@ -127,6 +127,185 @@ void sandboxKitPlatformTrial(uint32_t ms) {
   if (esp_timer_create(&args, &trial) == ESP_OK) esp_timer_start_once(trial, (uint64_t)ms * 1000);
 }
 
+#elif defined(ARDUINO_ARCH_CH32RV) && !defined(SANDBOX_KIT_NO_FLASH_STORE)
+#include <CH32RV.h>
+#include <CH32RVHwTimer.h>
+#include <Update.h>
+#include <ch32rv_flash.h>
+
+#include "Verify.h"
+
+namespace {
+/// Beside the device token at the end of the sketch's flash, which an update leaves alone. Written a
+/// few times for each update.
+struct Kept {
+  uint32_t version;
+  uint32_t started;  ///< 1: the restart into the new firmware was asked for.
+  char note[100], why[120];
+};
+constexpr uint32_t VERSION = 0x534B4F01;
+}  // namespace
+// The name comes before sandboxKitToken: the token stays where a sketch without updates has it.
+CH32RV_FLASH_STORE_DUAL(Kept, sandboxKitOta);
+
+namespace {
+
+Kept load() {
+  Kept k;
+  if (!CH32RV_FLASH_READ(sandboxKitOta, &k) || k.version != VERSION) {
+    k = {};
+    k.version = VERSION;
+  }
+  return k;
+}
+
+bool save(const Kept &k) {
+  const Kept now = load();
+  return memcmp(&now, &k, sizeof(k)) == 0 || CH32RV_FLASH_WRITE(sandboxKitOta, &k);
+}
+
+/// In every firmware that updates itself. An image of this core does not say how long it is, so one
+/// that was cut short would be installed, and the board would stop. Looked for in what arrives; without
+/// it, the new firmware could not be updated again either.
+extern "C" uint8_t _ch32rv_image_end[];
+struct Mark {
+  uint32_t magic[2];
+  const uint8_t *end;  ///< Its flash starts at 0, with the loader.
+};
+__attribute__((used, retain)) const volatile Mark mark = {{0x4B53A5C3, 0x3C5A41F0}, _ch32rv_image_end};
+
+const char *problem() {
+  switch (Update.getError()) {
+    case UPDATE_ERROR_SPACE:
+    case UPDATE_ERROR_NO_PARTITION: return "the firmware does not fit";
+    case UPDATE_ERROR_MAGIC_BYTE: return "it is not firmware for this board, built with Remote Update turned on";
+    case UPDATE_ERROR_SIZE:
+    case UPDATE_ERROR_ABORT: return "it is not whole";
+    default: return "writing to the flash failed";
+  }
+}
+
+/// The loader of the core's "Remote Update" menu: it installs the new firmware after a restart and
+/// keeps the one before, to go back to when the new one restarts without having been kept.
+class PlatformUpdater : public SandboxKitUpdater {
+public:
+  bool genuine(const String &signature, const String &sha256, const String &key) override { return sandboxKitVerify(signature, sha256, key); }
+
+  const char *begin(size_t size) override {
+    _hash.begin();
+    _size = size;
+    _done = 0;
+    _whole = false;
+    return Update.begin(size) ? nullptr : problem();
+  }
+  const char *write(const uint8_t *data, size_t length) override {
+    _hash.write(data, length);
+    for (size_t i = 0; i < length; i++) look(data[i]);
+    return Update.write(const_cast<uint8_t *>(data), length) == length ? nullptr : problem();
+  }
+  const char *end(const String &sha256) override {
+    if (!sha256.equalsIgnoreCase(_hash.end())) {
+      abort();
+      return "the SHA-256 does not match";
+    }
+    if (!_whole) {
+      abort();
+      return "it is not whole, or not firmware for this board with SandboxKitOta in it";
+    }
+    return Update.end() ? nullptr : problem();
+  }
+  const char *activate() override { return Update.isPending() ? nullptr : "the new firmware could not be made the next to start"; }
+  void abort() override { Update.abort(); }
+
+  Boot boot() override {
+    if (Update.isTrial()) return TRIAL;
+    return load().started ? WENT_BACK : NORMAL;
+  }
+  bool keep() override {
+    deadline = 0;  // first: a restart in the middle of what follows would leave no record
+    Update.confirm();
+    return !Update.isTrial();
+  }
+  void goBack(const String &why) override {
+    Kept k = load();
+    strncpy(k.why, why.c_str(), sizeof(k.why) - 1);
+    k.why[sizeof(k.why) - 1] = 0;
+    save(k);
+    Update.restart();  // not kept: the loader puts the one before back
+  }
+  String why() override {
+    const Kept k = load();
+    return k.started && !k.why[0] ? "the new firmware stopped, or did not reach the server in time" : k.why;
+  }
+
+  void restart() override {
+    if (Update.isPending()) {
+      // What is written is only installed by this restart. Power lost before it changes nothing.
+      Kept k = load();
+      k.started = 1;
+      save(k);
+    }
+    Update.restart();
+  }
+
+  String note() override { return load().note; }
+  bool setNote(const String &note) override {
+    Kept k = {};
+    if (note.length() >= sizeof(k.note)) return false;
+    k.version = VERSION;
+    memcpy(k.note, note.c_str(), note.length());
+    return save(k);
+  }
+
+  /// Every second while on trial. The chip does not restart when it crashes, so the watchdog does it,
+  /// fed from here. It cannot be stopped: this goes on until the next restart, also after keep().
+  /// Nothing is written from here: loop() may be in the middle of writing to the flash.
+  static void tick() {
+    CH32RV.wdtFeed();
+    if (deadline && (int32_t)(millis() - deadline) >= 0) CH32RV.restart();
+  }
+  static volatile uint32_t deadline;
+
+private:
+  /// The mark is somewhere in the image, at a multiple of 4.
+  void look(uint8_t byte) {
+    _last[2] = _last[2] >> 8 | (uint32_t)byte << 24;
+    if (++_done % 4) return;
+    if (_last[0] == mark.magic[0] && _last[1] == mark.magic[1] && _last[2] == _size) _whole = true;
+    _last[0] = _last[1];
+    _last[1] = _last[2];
+  }
+
+  SandboxKitSha256 _hash;
+  size_t _size = 0, _done = 0;
+  uint32_t _last[3] = {};
+  bool _whole = false;
+};
+volatile uint32_t PlatformUpdater::deadline = 0;
+
+PlatformUpdater updater;
+
+}  // namespace
+
+// Without the loader, an update would replace the firmware with no way back.
+SandboxKitUpdater *sandboxKitPlatformUpdater() {
+#if defined(CH32RV_UPDATE_LOADER)
+  return &updater;
+#else
+  return nullptr;
+#endif
+}
+
+void sandboxKitPlatformTrial(uint32_t ms) {
+  if (!Update.isTrial()) return;
+  hw_timer_t *timer = timerBegin(10000);
+  if (!timer) return;
+  PlatformUpdater::deadline = (millis() + ms) | 1;
+  timerAttachInterrupt(timer, PlatformUpdater::tick);
+  timerAlarm(timer, 10000, true, 0);
+  CH32RV.wdtEnable(10000);
+}
+
 #else
 SandboxKitUpdater *sandboxKitPlatformUpdater() { return nullptr; }
 void sandboxKitPlatformTrial(uint32_t) {}

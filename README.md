@@ -70,7 +70,7 @@ What a sketch does not call is left out by the linker. On a CH32V203RB (128 KB f
 
 Limits of memory, set for the whole build (`build_opt.h`, `build_flags`): `SANDBOX_KIT_MAX_ANSWER` (the longest answer; 16384, or 4096 on small boards) and `SANDBOX_KIT_BATCH_BYTES` (records in one request; 6000 or 1500).
 
-**Remote updates (OTA, ESP32)**: the example **Ota** replaces itself with the firmware you deploy on the management screen.
+**Remote updates (OTA)**: the example **Ota** (ESP32) or **OtaEthernet** (CH32V) replaces itself with the firmware you deploy on the management screen.
 
 ```cpp
 #include <SandboxKitOta.h>                       // only in a sketch that uses it
@@ -82,7 +82,9 @@ device.setFirmwareVersion("1.0.0");              // raise it every time
 ota.begin();                                     // before device.begin()
 ```
 
-The signature is checked, then the firmware is written beside the running one and started on trial. Once it has synced with the server it is kept, and `done` is reported. When it crashes or does not sync in 3 minutes, the one before comes back and reports `failed` and why. Leave the Wi-Fi password out of the firmware you deploy (the board remembers the Wi-Fi it joined). More in the [guide](https://iot.sandbox-kit.com/docs/ota.html).
+The signature is checked, then the firmware is written beside the running one and started on trial. Once it has synced with the server it is kept, and `done` is reported. When it crashes or does not sync in 3 minutes, the one before comes back and reports `failed` and why. Leave the Wi-Fi password out of the firmware you deploy (an ESP32 remembers the Wi-Fi it joined). More in the [guide](https://iot.sandbox-kit.com/docs/ota.html).
+
+On CH32V, turn on Tools > **Remote Update** (`update=on`), for the first upload and for every file you deploy. A sketch can then be about a third of the flash. While new firmware is on trial, the watchdog runs, to restart the board when it crashes, and one hardware timer is taken; both go on after the firmware is kept, until the next restart.
 
 **A key instead of a token (ESP32)**: a device token is enough for most. With a key the board shows nothing secret at all: it signs its hello, and the private key, made on the board at the first start, never leaves it.
 
