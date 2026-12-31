@@ -60,13 +60,13 @@ Connecting still blocks, because the network client does: a moment for `http://`
 
 ## Small boards: only what you use costs memory
 
-What a sketch does not call is left out by the linker. On a CH32V203RB (128 KB flash, 64 KB RAM), where the Ethernet and TCP of the core alone take 43 KB of flash:
+What a sketch does not call is left out by the linker. On a CH32V203RB (128 KB flash, 64 KB RAM), where the Ethernet and TCP of the core alone take 42 KB of flash:
 
 | The sketch uses | Flash | Added |
 |---|---|---|
-| `SandboxKitSender`: sends values, nothing else | 48 KB | 6 KB |
-| `SandboxKitDevice` with `send()` | 59 KB | 16 KB |
-| ... and `onDesired()`, `report()` (ArduinoJson comes in here) | 67 KB | 24 KB |
+| `SandboxKitSender`: sends values, nothing else | 47 KB | 6 KB |
+| `SandboxKitDevice` with `send()` | 59 KB | 17 KB |
+| ... and `onDesired()`, `report()` (ArduinoJson comes in here) | 66 KB | 25 KB |
 
 Limits of memory, set for the whole build (`build_opt.h`, `build_flags`): `SANDBOX_KIT_MAX_ANSWER` (the longest answer; 16384, or 4096 on small boards) and `SANDBOX_KIT_BATCH_BYTES` (records in one request; 6000 or 1500).
 
@@ -128,7 +128,7 @@ Each call returns when it is finished (usually about a second for 30 KB; without
 
 **Testing a board**: the example **DeviceTest** writes a sketch to an ESP32 and checks with pytest what it did ([guide](https://iot.sandbox-kit.com/docs/test.html)).
 
-**CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 0.36): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. One thing differs from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h` (the example has it).
+**CH32V** ([ArduinoCore-CH32RV](https://github.com/ch32-riscv-ug/ArduinoCore-CH32RV) 1.0): tried on CH32V203RB, V307 and V407 over `http://`; see the example **LampEthernet**. One thing differs from ESP32: ArduinoJson needs `-DARDUINOJSON_ENABLE_STD_STREAM=0` in `build_opt.h` (the example has it).
 
 **What differs from board to board** — the hardware ID, the model, random numbers and where the device token is kept — is in the library (`src/platform/`), not in your sketch. ESP32 keeps the token in Preferences, CH32V at the end of its flash. A sketch without a device reserves nothing. On other boards, give your own place with `setTokenStore()`.
 
