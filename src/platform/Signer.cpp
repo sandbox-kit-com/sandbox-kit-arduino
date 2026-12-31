@@ -86,6 +86,22 @@ public:
     return text;
   }
 
+  bool keep(const String &text) override {
+    Preferences p;
+    if (!p.begin("sandboxkit", false)) return false;
+    const bool good = p.putString("iot_cert", text) == text.length();
+    p.end();
+    return good;
+  }
+
+  String kept() override {
+    Preferences p;
+    if (!p.begin("sandboxkit", true)) return String();
+    const String text = p.isKey("iot_cert") ? p.getString("iot_cert") : String();
+    p.end();
+    return text;
+  }
+
 private:
   mbedtls_pk_context _key;
   bool _ready = false;

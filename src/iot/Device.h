@@ -132,6 +132,7 @@ private:
   friend class SandboxKitOta;
   friend class SandboxKitFiles;
   friend class SandboxKitKey;
+  friend class SandboxKitCertificate;
   friend class SandboxKitChild;
   friend class SandboxKitGateway;
   /// Something that works between the syncs, over the same connection (SandboxKitOta).
@@ -154,6 +155,8 @@ private:
     virtual bool refused(const String &code, const String &message) = 0;
     /// The hello was taken. True: say hello again at once.
     virtual bool taken() = 0;
+    /// The answer has been handled, and the connection is free.
+    virtual void ready() = 0;
   };
 
   /// What the device carries for others, with every sync (SandboxKitGateway).
@@ -270,6 +273,7 @@ private:
   void failed(int status, const String &code, const String &message, long retryAfter);
   String have() const;
   String nextKey();
+  static int64_t epochOf(const String &iso);
   int64_t jitter(int64_t ms);
   int64_t backoff();
 

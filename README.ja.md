@@ -98,6 +98,18 @@ if (!key.begin()) Serial.println(key.error());
 
 最初の名乗りで、公開鍵をサーバーに知らせます。管理画面で認証を付ける（またはプロビジョニングトークンを渡す）と、そのあとは、この鍵を持つものだけがそのデバイスとして名乗れます。鍵は Preferences に置くので、NVS の暗号化を使わなければ、ボードを手にした人には読めます。署名にかかるのは約0.2秒で、名乗るときだけです。
 
+**鍵の証明書（ESP32）**: `SandboxKitCertificate` を使うと、同じ鍵の証明書で名乗ります。証明書は、鍵がだれのものかを認証局が保証したもので、期限があります。デバイスは、認証できたあとに、ワークスペースの認証局へ頼んで証明書をもらい（1年有効）、期限の3分の2が過ぎたら次をもらいます。期限が切れたり失効したりしたら、登録済みの鍵で名乗って、もらい直します。デバイスを締め出すときは、鍵も失効させます。
+
+```cpp
+#include <SandboxKitCertificate.h>               // 使うスケッチだけが読み込む
+
+SandboxKitKey key(device);
+SandboxKitCertificate certificate(key);
+// setup() の中、device.begin() の前:
+if (!key.begin()) Serial.println(key.error());
+certificate.begin();
+```
+
 **ゲートウェイ**: BLE や LoRa のセンサーのように、自分ではサーバーにつながらないものの代わりに送り、受け取ります。
 
 ```cpp
@@ -111,6 +123,8 @@ void heard(const String &address, float celsius) {   // 無線を受けるあな
 ```
 
 子は、サーバーでは1台ずつのデバイスになります。`child()` は、同じ ID ならいつも同じものを返し、`SandboxKitDevice` と同じ `send()`・`report()`・`event()`・`log()`・`onDesired()`・`onCommand()` を持ちます。値には、聞こえた時刻が付きます。値がなくても聞こえたときは、`heard()` を呼びます。1分聞こえない子は、送る中身に入れません。だから、止まった子はサーバーでもオフラインになります。先に、管理画面でゲートウェイのプロファイルの通信の型を「ゲートウェイ」にします。ESP32 では、子1台で約0.5 KB のメモリを使います。
+
+サンプル **BleGateway** は、[BTHome](https://bthome.io/) で放送する温度計を聞き取って送ります。聞こえたもののうち、書いておいたアドレスのものだけを送ります。温度計がなければ、サンプル **BleSensor** をもう1台の ESP32 に書き込みます（値は作り物です）。Wi-Fi と BLE の両方を使うスケッチは大きいので、Partition Scheme は「Huge APP」にします。
 
 **ファイル（ESP32）**: 細かく測った波形や、画面に出す画像のような、値より大きなもの（1つ 256KB まで）を置く、読む。サンプル **Waveform** は、コマンドで5秒分の振動の波形（計算で作ったもの）を送ります。人に見られても大丈夫なものだけを置いてください。サンプル **Camera** は、カメラの代わりにプログラムで描いた絵を送ります。撮った写真は、本人の情報が入ることがあるので送らないでください。
 
@@ -157,6 +171,7 @@ if (!files.get("note.txt", text)) Serial.println(files.error().message);
 | `SandboxKitFiles`: `put(name, data, length)`、`put(name, text)`、`put(name, file)`、`get(name, buffer, size, length)`、`get(name, text)`、`get(name, print)`、`info(name, file)`、`list(prefix, f)`、`remove(name)`、`error()` | ファイル。`put` には、種類とメタデータも付けられる。`list` は1つずつ `f(const SandboxKitFile &)` に渡し、`false` を返すと終わる |
 | `SandboxKitGateway`: `child(id, hardware)`、`count()`、`setMaxRecords()`。子の `heard()` | 自分ではつながらないものの代わりに送り、受け取る |
 | `SandboxKitKey`: `begin()`、`error()`、`publicKey()`、`fingerprint()` | ボードが作った鍵で、名乗りに署名する |
+| `SandboxKitCertificate`: `begin()`、`fingerprint()`、`expires()` | 鍵の証明書をもらい、それで名乗り、期限の前に取り直す |
 | `SandboxKitSender`: `begin(url)`、`send(channel, field, value)`、`loop()`、`status()`、`setKey(key)` | レコードを1つずつ送るだけ |
 | `setWait`、`setBatchMs`、`setMaxRecords` | 待ち受け（オン）、1回にまとめる間隔（1000ミリ秒）、つながらないあいだにためる数（100） |
 

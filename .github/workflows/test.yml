@@ -9,7 +9,7 @@ jobs:
       - uses: arduino/setup-arduino-cli@v2
       - uses: astral-sh/setup-uv@v7
       - name: Shared scenarios, HTTP, OTA and files, on the PC
-        run: uv run pytest scenarios http ota files
+        run: uv run pytest scenarios http ota files key certificate gateway verify
         working-directory: tests
       - name: The examples
         run: |
@@ -19,4 +19,6 @@ jobs:
           arduino-cli compile --profile esp32 examples/Ota
           arduino-cli compile --profile esp32 examples/Waveform
           arduino-cli compile --profile esp32 examples/Camera
+          arduino-cli compile --profile esp32 examples/BleGateway
+          arduino-cli compile --profile esp32 examples/BleSensor
           arduino-cli compile --profile ch32v307 examples/LampEthernet

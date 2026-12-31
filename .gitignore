@@ -4,6 +4,9 @@ __pycache__/
 .pytest_cache/
 .pytest-results/
 tests/scenarios/scenarios.h
+tests/ble_board/ble_board.ino
+tests/ble_board/Bthome.h
+tests/ble_board/peer_sensor/peer_sensor.ino
 tests/output/
 
 .env

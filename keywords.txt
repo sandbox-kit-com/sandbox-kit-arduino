@@ -5,6 +5,7 @@ SandboxKitSender	KEYWORD1
 SandboxKitOta	KEYWORD1
 SandboxKitFiles	KEYWORD1
 SandboxKitKey	KEYWORD1
+SandboxKitCertificate	KEYWORD1
 SandboxKitFile	KEYWORD1
 begin	KEYWORD2
 loop	KEYWORD2

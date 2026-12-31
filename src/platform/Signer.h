@@ -17,6 +17,10 @@ public:
   virtual String sha256(const String &text) = 0;  ///< In hex.
   /// ECDSA P-256 with SHA-256, DER, as base64; empty when it failed.
   virtual String sign(const String &message) = 0;
+  /// Keeps a short text about the key across restarts (SandboxKitCertificate). Without a place for
+  /// it, the board asks for a certificate at each start.
+  virtual bool keep(const String &) { return true; }
+  virtual String kept() { return String(); }
 };
 
 /// The one of this board; nullptr when the library knows no way.

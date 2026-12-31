@@ -9,8 +9,10 @@ constexpr size_t LINES_AT_ONCE = 20;
 
 uint32_t systemMillis() { return millis(); }
 
+}  // namespace
+
 /// "2026-12-18T09:10:00.000Z" as epoch milliseconds; 0 when it is not one.
-int64_t epochOf(const String &iso) {
+int64_t SandboxKitDevice::epochOf(const String &iso) {
   int part[6] = {0, 0, 0, 0, 0, 0}, n = 0;
   for (unsigned int i = 0; i < iso.length() && n < 6; i++) {
     const char c = iso.charAt(i);
@@ -24,8 +26,6 @@ int64_t epochOf(const String &iso) {
   const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + part[2] - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
   return ((int64_t)(era * 146097 + doe - 719468) * 86400 + part[3] * 3600 + part[4] * 60 + part[5]) * 1000;
 }
-
-}  // namespace
 
 SandboxKitDevice::SandboxKitDevice(Client &client) : _http(new SandboxKitHttp(client)), _transport(_http) {}
 SandboxKitDevice::SandboxKitDevice(SandboxKitTransport &transport) : _transport(&transport) {}
@@ -338,6 +338,7 @@ void SandboxKitDevice::answered() {
   _failures = 0;
   if (phase == HELLO) {
     helloAnswered(j);
+    if (_proof) _proof->ready();
     if (_addon) _addon->answered(false);
     return;
   }

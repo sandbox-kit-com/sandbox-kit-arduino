@@ -24,15 +24,29 @@ public:
   String fingerprint() { return _signer ? _signer->fingerprint() : String(); }
 
 private:
+  friend class SandboxKitCertificate;
+  /// What says more about the key (SandboxKitCertificate).
+  struct Paper {
+    virtual ~Paper() {}
+    /// The fingerprint to show instead of the key's, or empty.
+    virtual String shown(int64_t now) = 0;
+    /// It was refused.
+    virtual void dropped() = 0;
+    virtual void ready() = 0;
+  };
+
   bool prove(String &body, String &key) override;
   bool refused(const String &code, const String &message) override;
   bool taken() override;
+  void ready() override;
   bool clock();
 
   SandboxKitDevice &_device;
   SandboxKitSigner *_signer;
+  Paper *_paper = nullptr;
   const char *_error = nullptr;
   bool _unknown = false;     ///< The server does not know the key: this hello tells it.
   bool _replayed = false;
+  bool _showed = false;      ///< The hello on its way shows the paper.
   bool _introduced = false;  ///< The hello on its way did.
 };

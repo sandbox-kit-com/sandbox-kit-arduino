@@ -62,7 +62,9 @@ bool SandboxKitKey::prove(String &body, String &key) {
   const String signature = _signer->sign("POST\n" + _device._http->_base + "/hello\n" + time + "\n" + _signer->sha256(body));
   if (signature.length() == 0) return false;
   // A signature is taken once, so each try is a request of its own.
-  key = _device.nextKey() + "\r\nX-Device-Key: " + _signer->fingerprint() + "\r\nX-Signature-Time: " + time + "\r\nX-Signature: " + signature;
+  const String paper = _paper ? _paper->shown(_device.epochMs()) : String();
+  _showed = paper.length() > 0;
+  key = _device.nextKey() + (_showed ? "\r\nX-Device-Cert: " + paper : "\r\nX-Device-Key: " + _signer->fingerprint()) + "\r\nX-Signature-Time: " + time + "\r\nX-Signature: " + signature;
   return true;
 }
 
@@ -72,6 +74,10 @@ bool SandboxKitKey::refused(const String &code, const String &message) {
   const bool replay = message.startsWith("this signature was already used") && !_replayed;
   _replayed = replay;
   if (replay) return true;
+  if (_showed && (message.startsWith("no registered") || message.startsWith("the certificate") || message.startsWith("the signature"))) {
+    _paper->dropped();  // ended, revoked, or of another key: with the key as before
+    return true;
+  }
   _unknown = message.startsWith("no registered");
   if (!_unknown) _device._hasOffset = false;  // perhaps the time was wrong: ask again
   return _unknown;
@@ -81,4 +87,8 @@ bool SandboxKitKey::refused(const String &code, const String &message) {
 bool SandboxKitKey::taken() {
   _replayed = false;
   return _introduced && _device._provisioningToken.length() > 0;
+}
+
+void SandboxKitKey::ready() {
+  if (_paper) _paper->ready();
 }
