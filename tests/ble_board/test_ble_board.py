@@ -1,5 +1,6 @@
 """The examples BleGateway and BleSensor on two real ESP32 boards, against a real server (SANDBOX_KIT_SERVER):
-  pytest ble_board --profile esp32 --peer-port sensor:<port of the second board>"""
+  pytest ble_board --profile esp32
+The second board is TEST_SERIAL_PORT_PEER_SENSOR in .env (or --peer-port sensor:<port>)."""
 import json
 import os
 import time
